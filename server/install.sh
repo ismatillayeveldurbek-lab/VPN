@@ -4,6 +4,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/ismatillayeveldurbek-lab/VPN/main/server/install.sh | sudo bash
 #
 # Options (environment variables):
+#   MODE=xhttp            transport: "xhttp" (default, more resilient to DPI, e.g. in Russia)
+#                         or "tcp" (classic VLESS + Reality + Vision, lowest latency)
 #   PORT=443              listening port
 #   SNI=www.microsoft.com site Reality imitates (must support TLS 1.3 + HTTP/2)
 #   NAME="DE-Frankfurt"   server name shown in the app (default: <country>-<city> from IP)
@@ -13,6 +15,7 @@
 #            install.sh add-user   add another user (device) and print its link
 set -euo pipefail
 
+MODE="${MODE:-xhttp}"
 PORT="${PORT:-443}"
 SNI="${SNI:-www.microsoft.com}"
 CONF_DIR="${CONF_DIR:-/usr/local/etc/xray}"
@@ -66,11 +69,21 @@ default_name() {
 }
 
 clients_json() {
-  local first=1
+  local first=1 flow=""
+  # Vision flow only exists for raw TCP; XHTTP carries VLESS without it.
+  [ "$MODE" = tcp ] && flow=',"flow":"xtls-rprx-vision"'
   for id in $UUIDS; do
     [ $first = 1 ] || printf ','
-    printf '{"id":"%s","flow":"xtls-rprx-vision"}' "$id"; first=0
+    printf '{"id":"%s"%s}' "$id" "$flow"; first=0
   done
+}
+
+transport_json() {
+  if [ "$MODE" = xhttp ]; then
+    printf '"network": "xhttp", "xhttpSettings": {"path": "%s", "mode": "auto"},' "$XPATH"
+  else
+    printf '"network": "tcp",'
+  fi
 }
 
 write_config() {
@@ -84,7 +97,7 @@ write_config() {
     "protocol": "vless",
     "settings": {"clients": [$(clients_json)], "decryption": "none"},
     "streamSettings": {
-      "network": "tcp",
+      $(transport_json)
       "security": "reality",
       "realitySettings": {
         "dest": "$SNI:443",
@@ -110,6 +123,8 @@ JSON
 save_state() {
   umask 077
   cat > "$STATE" <<ENV
+MODE="$MODE"
+XPATH="$XPATH"
 PORT="$PORT"
 SNI="$SNI"
 NAME="$NAME"
@@ -122,9 +137,14 @@ ENV
 }
 
 link_for() {
-  local id="$1" name="$2"
-  printf 'vless://%s@%s:%s?encryption=none&flow=xtls-rprx-vision&security=reality&sni=%s&fp=chrome&pbk=%s&sid=%s&type=tcp#%s\n' \
-    "$id" "$SERVER_IP" "$PORT" "$SNI" "$PUBLIC_KEY" "$SHORT_ID" "$name"
+  local id="$1" name="$2" transport
+  if [ "${MODE:-tcp}" = xhttp ]; then
+    transport="type=xhttp&path=$(printf '%s' "$XPATH" | sed 's#/#%2F#g')&mode=auto"
+  else
+    transport="type=tcp&flow=xtls-rprx-vision"
+  fi
+  printf 'vless://%s@%s:%s?encryption=none&security=reality&sni=%s&fp=chrome&pbk=%s&sid=%s&%s#%s\n' \
+    "$id" "$SERVER_IP" "$PORT" "$SNI" "$PUBLIC_KEY" "$SHORT_ID" "$transport" "$name"
 }
 
 show_link() {
@@ -143,7 +163,9 @@ cmd_install() {
   need_root
   if [ "$DRY_RUN" != 1 ]; then install_packages; install_xray; enable_bbr; open_firewall; fi
   gen_keys
+  case "$MODE" in xhttp|tcp) ;; *) red "MODE faqat xhttp yoki tcp bo'lishi mumkin"; exit 1 ;; esac
   SHORT_ID="$(openssl rand -hex 8)"
+  XPATH="/$(openssl rand -hex 6)"
   UUIDS="$("$XRAY" uuid)"
   SERVER_IP="${SERVER_IP:-$(server_ip)}"
   NAME="${NAME:-$(default_name)}"

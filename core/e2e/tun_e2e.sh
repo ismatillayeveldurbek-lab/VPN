@@ -2,11 +2,13 @@
 # Full-path VPN test on Linux, mirroring the phone:
 #   "phone" netns --(all traffic)--> TUN --> Xray client (app-generated config)
 #     --VLESS+Reality+Vision--> Xray server (config from server/install.sh) --> target site
+# MODE=xhttp|tcp selects the server transport (as in server/install.sh); default xhttp.
 # Needs root, /dev/net/tun, iproute2, python3, an xray binary ($XRAY) and the app config
 # exported by ConfigBuilderTest (app/build/generated-vpn-config.json).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 XRAY="${XRAY:?path to xray binary}"
+MODE="${MODE:-xhttp}"
 W="$(mktemp -d)"
 NS=tulpor-phone
 SITE_IP=198.51.100.1       # public-looking, so the app's "private IP -> direct" rule does not apply
@@ -74,7 +76,7 @@ PIDS+=($!)
 
 # --- server: config produced by server/install.sh (dry run), Reality dest -> local TLS server
 mkdir -p "$W/srv"
-DRY_RUN=1 XRAY="$XRAY" CONF_DIR="$W/srv" SERVER_IP=$SRV_IP PORT=4433 SNI=example.com NAME=DE-Test \
+MODE=$MODE DRY_RUN=1 XRAY="$XRAY" CONF_DIR="$W/srv" SERVER_IP=$SRV_IP PORT=4433 SNI=example.com NAME=DE-Test \
   bash "$ROOT/server/install.sh" > "$W/install.out" 2>&1
 LINK="$(DRY_RUN=1 XRAY="$XRAY" CONF_DIR="$W/srv" bash "$ROOT/server/install.sh" link | head -1)"
 python3 - "$W/srv/config.json" <<'PY'
@@ -96,6 +98,11 @@ out=cfg["outbounds"][0]; v=out["settings"]["vnext"][0]
 v["address"]=p.hostname; v["port"]=p.port; v["users"][0]["id"]=p.username
 r=out["streamSettings"]["realitySettings"]
 r["serverName"]=q["sni"]; r["publicKey"]=q["pbk"]; r["shortId"]=q["sid"]
+# Same transport mapping as the app's ConfigBuilder (covered by ConfigBuilderTest.xhttpLink).
+if q.get("type")=="xhttp":
+    out["streamSettings"]["network"]="xhttp"
+    out["streamSettings"]["xhttpSettings"]={"path":q.get("path","/"),"mode":q.get("mode","auto")}
+    v["users"][0].pop("flow",None)
 cfg["log"]={"loglevel":"warning"}
 # the app's resolvers are public; here the "public" resolver is the local test DNS
 cfg["dns"]["servers"]=["198.51.100.53"]
@@ -113,7 +120,7 @@ ip netns exec $NS ip route add default dev tulpor0
 mkdir -p /etc/netns/$NS && echo "nameserver 1.1.1.1" > /etc/netns/$NS/resolv.conf
 sleep 1
 
-echo "link: ${LINK%%\?*}..."
+echo "mode: $MODE  link: ${LINK%%\?*}..."
 if body="$(ip netns exec $NS curl -sS --max-time 10 http://$SITE_IP:8080/)" && [ "$body" = hello-from-site ]; then
   echo "PASS: phone -> TUN -> VLESS+Reality -> site returned '$body'"
 else

@@ -31,6 +31,7 @@ Havolani ilovada **Serverlar → +** orqali qo'shasiz.
 - Havolani qayta ko'rish: `sudo bash install.sh link`
 - Yana bir qurilma uchun foydalanuvchi qo'shish: `sudo bash install.sh add-user`
 - Sozlash: `PORT=443 SNI=www.microsoft.com NAME="DE-Frankfurt"` (buyruq oldidan yoziladi)
+- Transport: standart holatda `MODE=xhttp` (Reality + XHTTP). Bu DPI bloklashlariga, masalan Rossiyadagi TSPU'ga, chidamliroq. Klassik VLESS + Reality + Vision rejimi uchun `MODE=tcp` yozing.
 
 Server nomini `DE-Frankfurt` ko'rinishida bersangiz, ilova davlat bayrog'i va nomini o'zi aniqlaydi.
 
