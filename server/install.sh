@@ -280,15 +280,14 @@ UNIT
   sleep 2
   systemctl is-active --quiet tulpor-backend || { red "Backend ishga tushmadi: journalctl -u tulpor-backend"; exit 1; }
 
-  local pin pass
+  local pin
   pin="$(set -a; . "$BACKEND_ENV"; set +a; "$BACKEND_BIN" -print-pin)"
-  pass="$(. "$BACKEND_ENV"; echo "$TULPOR_ADMIN_PASSWORD")"
   echo
   green "✅ Backend ishga tushdi"
   echo
   echo "  Admin panel:   https://$SERVER_IP:$BACKEND_PORT/admin"
   echo "  Login:         admin"
-  echo "  Parol:         $pass"
+  echo "  Parol:         grep ADMIN_PASSWORD $BACKEND_ENV   (ekranga chiqarilmaydi)"
   echo
   echo "  Ilova uchun (menga yuboring):"
   gold "  API: https://$SERVER_IP:$BACKEND_PORT"
