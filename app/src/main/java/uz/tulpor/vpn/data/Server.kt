@@ -33,5 +33,6 @@ data class Server(
         const val SOURCE_USER = "user"
         const val SOURCE_SUBSCRIPTION = "sub"
         const val SOURCE_BUILTIN = "builtin"
+        const val SOURCE_ACCOUNT = "account"
     }
 }

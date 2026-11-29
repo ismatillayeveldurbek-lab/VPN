@@ -2,6 +2,10 @@ package uz.tulpor.vpn.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.InfiniteRepeatableSpec
+import androidx.compose.animation.core.InfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -28,6 +32,8 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -54,6 +60,25 @@ import uz.tulpor.vpn.ui.theme.TulporColors
  * (accessibility) or a screenshot test needs the final frame.
  */
 val LocalMotionEnabled = staticCompositionLocalOf { true }
+
+/**
+ * Infinite transition that exists only when motion is enabled. With animations removed
+ * (accessibility setting) or in screenshot tests, looping effects hold a still frame —
+ * an endless animation would otherwise keep the UI from ever settling.
+ */
+@Composable
+fun rememberMotionTransition(label: String): InfiniteTransition? =
+    if (LocalMotionEnabled.current) rememberInfiniteTransition(label) else null
+
+/** Looping value from [from] to [to]; holds [rest] when motion is disabled. */
+@Composable
+fun InfiniteTransition?.loop(
+    from: Float,
+    to: Float,
+    spec: InfiniteRepeatableSpec<Float>,
+    label: String,
+    rest: Float = from,
+): State<Float> = if (this == null) remember { mutableFloatStateOf(rest) } else animateFloat(from, to, spec, label)
 
 /** Spring used for most UI motion: quick, with a little life. */
 fun <T> tulporSpring() = spring<T>(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)

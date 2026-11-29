@@ -13,7 +13,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -83,6 +82,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uz.tulpor.vpn.R
+import uz.tulpor.vpn.ui.components.loop
+import uz.tulpor.vpn.ui.components.rememberMotionTransition
 import uz.tulpor.vpn.data.Countries
 import uz.tulpor.vpn.data.Server
 import uz.tulpor.vpn.ui.components.AutoBadge
@@ -191,9 +192,9 @@ fun HomeScreen(
 @Composable
 private fun TopBar(onOpenPremium: () -> Unit) {
     // The logo gently floats; the Premium pill has a slow gold shimmer.
-    val inf = rememberInfiniteTransition(label = "top")
-    val float by inf.animateFloat(-2f, 2f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "f")
-    val shimmer by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, delayMillis = 1400, easing = LinearEasing)), label = "s")
+    val inf = rememberMotionTransition("top")
+    val float by inf.loop(-2f, 2f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "f", rest = 0f)
+    val shimmer by inf.loop(0f, 1f, infiniteRepeatable(tween(2600, delayMillis = 1400, easing = LinearEasing)), label = "s")
 
     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(
@@ -231,8 +232,8 @@ private fun StatusLine(connected: Boolean, busy: Boolean) {
             else -> TulporColors.Red
         }, tween(400), label = "dot",
     )
-    val inf = rememberInfiniteTransition(label = "dotpulse")
-    val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "dp")
+    val inf = rememberMotionTransition("dotpulse")
+    val pulse by inf.loop(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "dp")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(16.dp).drawBehind {
@@ -285,10 +286,10 @@ private fun ConnectedTimer(since: Long) {
 @Composable
 private fun ConnectButton(connected: Boolean, busy: Boolean, onClick: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val inf = rememberInfiniteTransition(label = "btn")
-    val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "p")
-    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "spin")
-    val breathe by inf.animateFloat(0.985f, 1.02f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b")
+    val inf = rememberMotionTransition("btn")
+    val pulse by inf.loop(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "p")
+    val spin by inf.loop(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "spin")
+    val breathe by inf.loop(0.985f, 1.02f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b", rest = 1f)
 
     val on by animateFloatAsState(if (connected) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "on")
     val busyAlpha by animateFloatAsState(if (busy) 1f else 0f, tween(300), label = "busy")

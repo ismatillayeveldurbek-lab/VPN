@@ -6,7 +6,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,8 +74,8 @@ private fun blobsFor(glow: Glow): List<Blob> = when (glow) {
 @Composable
 fun GlassBackground(glow: Glow, hazeState: HazeState, content: @Composable BoxScope.() -> Unit) {
     val target = blobsFor(glow)
-    val drift = rememberInfiniteTransition(label = "drift")
-    val t by drift.animateFloat(
+    val drift = rememberMotionTransition("drift")
+    val t by drift.loop(
         0f, (2 * PI).toFloat(), infiniteRepeatable(tween(24_000, easing = LinearEasing)), label = "t",
     )
     val animated = target.mapIndexed { i, b ->

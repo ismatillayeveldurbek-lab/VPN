@@ -12,7 +12,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uz.tulpor.vpn.R
+import uz.tulpor.vpn.ui.components.loop
+import uz.tulpor.vpn.ui.components.rememberMotionTransition
 import uz.tulpor.vpn.data.AppSettings
 import uz.tulpor.vpn.data.Countries
 import uz.tulpor.vpn.data.Server
@@ -118,8 +119,8 @@ fun ServersScreen(
         ) {
             Text(stringResource(R.string.servers_title), style = MaterialTheme.typography.titleLarge, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            val inf = rememberInfiniteTransition(label = "spin")
-            val angle by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "a")
+            val inf = rememberMotionTransition("spin")
+            val angle by inf.loop(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "a")
             RoundIcon(onClick = onPingAll) {
                 Icon(Icons.Rounded.Refresh, stringResource(R.string.ping_all), tint = TulporColors.Text1,
                     modifier = Modifier.rotate(if (pinging) angle else 0f))

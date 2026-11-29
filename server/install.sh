@@ -13,6 +13,7 @@
 # Commands:  install.sh            install / reinstall
 #            install.sh link       print the vless:// link again
 #            install.sh add-user   add another user (device) and print its link
+#            install.sh backend    install the account backend (email login, admin panel)
 set -euo pipefail
 
 MODE="${MODE:-xhttp}"
@@ -91,7 +92,9 @@ write_config() {
   cat > "$CONF_DIR/config.json" <<JSON
 {
   "log": {"loglevel": "warning"},
+  "api": {"tag": "api", "listen": "127.0.0.1:10085", "services": ["HandlerService", "StatsService"]},
   "inbounds": [{
+    "tag": "vless-in",
     "listen": "0.0.0.0",
     "port": $PORT,
     "protocol": "vless",
@@ -197,9 +200,94 @@ cmd_add_user() {
   show_link "$(link_for "$id" "$NAME-$(echo "$UUIDS" | wc -w)")"
 }
 
+BACKEND_BIN=/usr/local/bin/tulpor-backend
+BACKEND_ENV=/etc/tulpor/backend.env
+BACKEND_PORT="${BACKEND_PORT:-8443}"
+
+cmd_backend() {
+  need_root; load_state
+  local arch url
+  case "$(uname -m)" in
+    x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;;
+    *) red "Qo'llab-quvvatlanmaydigan protsessor: $(uname -m)"; exit 1 ;;
+  esac
+  url="${BACKEND_URL:-https://github.com/ismatillayeveldurbek-lab/VPN/releases/latest/download/tulpor-backend-linux-$arch}"
+  gold "Backend yuklanmoqda..."
+  curl -fsSL "$url" -o "$BACKEND_BIN.tmp" && chmod 755 "$BACKEND_BIN.tmp" && mv "$BACKEND_BIN.tmp" "$BACKEND_BIN"
+
+  mkdir -p /etc/tulpor /var/lib/tulpor
+  chmod 700 /etc/tulpor /var/lib/tulpor
+  if [ ! -f "$BACKEND_ENV" ]; then
+    umask 077
+    cat > "$BACKEND_ENV" <<ENV
+TULPOR_LISTEN=":$BACKEND_PORT"
+TULPOR_DATA="/var/lib/tulpor"
+TULPOR_ADMIN_PASSWORD="$(openssl rand -hex 12)"
+TULPOR_TRIAL_DAYS="${TRIAL_DAYS:-3}"
+TULPOR_SERVER_ENV="$STATE"
+# Email for login codes (e.g. Brevo: smtp-relay.brevo.com, port 587).
+# Without TULPOR_SMTP_HOST codes are written to: journalctl -u tulpor-backend
+TULPOR_SMTP_HOST=""
+TULPOR_SMTP_PORT="587"
+TULPOR_SMTP_USER=""
+TULPOR_SMTP_PASS=""
+TULPOR_SMTP_FROM=""
+ENV
+  fi
+
+  cat > /etc/systemd/system/tulpor-backend.service <<UNIT
+[Unit]
+Description=Tulpor VPN account backend
+After=network-online.target xray.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=$BACKEND_ENV
+ExecStart=$BACKEND_BIN
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tulpor
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  open_port "$BACKEND_PORT"
+  systemctl daemon-reload
+  systemctl enable --now tulpor-backend >/dev/null 2>&1
+  systemctl restart tulpor-backend
+  sleep 2
+  systemctl is-active --quiet tulpor-backend || { red "Backend ishga tushmadi: journalctl -u tulpor-backend"; exit 1; }
+
+  local pin pass
+  pin="$(set -a; . "$BACKEND_ENV"; set +a; "$BACKEND_BIN" -print-pin)"
+  pass="$(. "$BACKEND_ENV"; echo "$TULPOR_ADMIN_PASSWORD")"
+  echo
+  green "✅ Backend ishga tushdi"
+  echo
+  echo "  Admin panel:   https://$SERVER_IP:$BACKEND_PORT/admin"
+  echo "  Login:         admin"
+  echo "  Parol:         $pass"
+  echo
+  echo "  Ilova uchun (menga yuboring):"
+  gold "  API: https://$SERVER_IP:$BACKEND_PORT"
+  gold "  PIN: $pin"
+  echo
+  echo "  Brauzer sertifikat haqida ogohlantiradi — bu normal (o'z sertifikatimiz)."
+  echo "  \"Advanced / Дополнительно\" → \"Proceed / Перейти\" ni bosing."
+}
+
+open_port() {
+  if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow "$1"/tcp >/dev/null; fi
+}
+
 case "${1:-install}" in
   install) cmd_install ;;
   link) cmd_link ;;
   add-user) cmd_add_user ;;
-  *) echo "Usage: $0 [install|link|add-user]"; exit 1 ;;
+  backend) cmd_backend ;;
+  *) echo "Usage: $0 [install|link|add-user|backend]"; exit 1 ;;
 esac

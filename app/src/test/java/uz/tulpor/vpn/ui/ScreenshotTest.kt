@@ -137,4 +137,11 @@ class ScreenshotTest {
             SettingsScreen(AppSettings(splitMode = SplitMode.EXCEPT_SELECTED, splitApps = setOf("a", "b", "c")), {}, {}, {}, {})
         }
     }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_account_login() = shot("small_account_login") {
+        Frame(Glow.Cool, null) {
+            uz.tulpor.vpn.ui.settings.AccountScreen(null, {}, { _, _ -> }, {}, {})
+        }
+    }
 }

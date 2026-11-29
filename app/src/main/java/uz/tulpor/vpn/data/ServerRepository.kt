@@ -72,6 +72,10 @@ class ServerRepository(private val context: Context) {
         servers.size
     }
 
+    /** Replaces the servers that came with the signed-in account. */
+    suspend fun setAccountServers(list: List<Server>) =
+        update { current -> current.filterNot { it.source == Server.SOURCE_ACCOUNT } + list }
+
     private suspend fun update(transform: (List<Server>) -> List<Server>) {
         context.dataStore.edit { p ->
             val current = p[key]?.let { runCatching { json.decodeFromString<List<Server>>(it) }.getOrNull() }.orEmpty()

@@ -1,6 +1,7 @@
 package uz.tulpor.vpn.ui.servers
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +42,7 @@ fun AddServerSheet(
     initialText: String = "",
     initialSubscription: String = "",
     onDismiss: () -> Unit,
+    onScan: () -> Unit,
     onAdd: (links: String, subscription: String) -> Unit,
 ) {
     var links by rememberSaveable { mutableStateOf(initialText) }
@@ -68,11 +71,17 @@ fun AddServerSheet(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                 shape = RoundedCornerShape(16.dp), colors = colors,
             )
-            TextButton(onClick = {
-                clipboard.getText()?.text?.let { links = if (links.isBlank()) it else links + "\n" + it }
-            }) {
-                Icon(Icons.Rounded.ContentPaste, null, tint = TulporColors.Gold)
-                Text("  " + stringResource(R.string.paste_clipboard), color = TulporColors.Gold)
+            Row {
+                TextButton(onClick = {
+                    clipboard.getText()?.text?.let { links = if (links.isBlank()) it else links + "\n" + it }
+                }) {
+                    Icon(Icons.Rounded.ContentPaste, null, tint = TulporColors.Gold)
+                    Text("  " + stringResource(R.string.paste_clipboard), color = TulporColors.Gold, maxLines = 1)
+                }
+                TextButton(onClick = onScan) {
+                    Icon(Icons.Rounded.QrCodeScanner, null, tint = TulporColors.Gold)
+                    Text("  " + stringResource(R.string.scan_qr), color = TulporColors.Gold, maxLines = 1)
+                }
             }
             OutlinedTextField(
                 value = sub, onValueChange = { sub = it },

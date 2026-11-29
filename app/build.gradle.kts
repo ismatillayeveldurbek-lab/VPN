@@ -23,6 +23,12 @@ android {
         targetSdk = 36
         versionCode = 4
         versionName = "1.2.0"
+
+        // Account backend (backend/). Set in ~/.gradle/gradle.properties or with -P:
+        //   tulpor.apiUrl=https://<server-ip>:8443   tulpor.apiPin=sha256/...
+        // Left empty, the app works with manually added servers only.
+        buildConfigField("String", "API_URL", "\"${providers.gradleProperty("tulpor.apiUrl").getOrElse("")}\"")
+        buildConfigField("String", "API_PIN", "\"${providers.gradleProperty("tulpor.apiPin").getOrElse("")}\"")
     }
 
     signingConfigs {
@@ -74,6 +80,8 @@ android {
             test.systemProperty("roborazzi.test.record", System.getProperty("roborazzi.test.record") ?: "false")
             // Optional Maven mirror for Robolectric's Android runtime download.
             System.getProperty("robolectric.dependency.repo.url")?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
+            // Optional: path to a built backend binary for AccountApiTest (see backend/README.md).
+            System.getProperty("tulpor.backendBin")?.let { test.systemProperty("tulpor.backendBin", it) }
         }
     }
     packaging {
@@ -107,6 +115,10 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.haze)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
+    implementation(libs.mlkit.barcode)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

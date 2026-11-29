@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Description
@@ -75,6 +76,9 @@ fun SettingsScreen(
     onOpenApps: () -> Unit,
     onRefreshSubscription: () -> Unit,
     onOpenLog: () -> Unit = {},
+    accountEnabled: Boolean = false,
+    account: uz.tulpor.vpn.data.Account? = null,
+    onOpenAccount: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var killDialog by remember { mutableStateOf(false) }
@@ -87,6 +91,21 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp)) }
+        if (accountEnabled) {
+            item { Section(R.string.section_account, n++) }
+            item {
+                SettingRow(
+                    n++, Icons.Rounded.AccountCircle,
+                    account?.email ?: stringResource(R.string.account_sign_in),
+                    when {
+                        account == null -> stringResource(R.string.account_sign_in_sub)
+                        account.active -> stringResource(R.string.account_active)
+                        else -> stringResource(R.string.account_expired)
+                    },
+                    onClick = onOpenAccount,
+                ) { Chevron() }
+            }
+        }
         item { Section(R.string.section_connection, n++) }
         item {
             SettingRow(n++, Icons.Rounded.Shield, stringResource(R.string.kill_switch), stringResource(R.string.kill_switch_sub),

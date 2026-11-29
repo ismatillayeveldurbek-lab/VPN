@@ -32,6 +32,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val traffic: StateFlow<Traffic> = VpnState.traffic
     val pings: StateFlow<Map<String, Long>> = Pinger.results
     val pinging: StateFlow<Boolean> = Pinger.running
+    val account: StateFlow<uz.tulpor.vpn.data.Account?> =
+        tapp.account.account.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val accountEnabled: Boolean get() = tapp.account.api.configured
+
+    suspend fun requestLoginCode(email: String) = tapp.account.requestCode(email)
+
+    suspend fun verifyLogin(email: String, code: String) {
+        tapp.account.verify(email, code)
+        pingAll()
+    }
+
+    fun logout() = viewModelScope.launch { tapp.account.logout() }
+
+    /** Refreshes plan and personal servers (called when the app comes to the foreground). */
+    fun refreshAccount() = viewModelScope.launch { tapp.account.refresh() }
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages
@@ -65,6 +80,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (ok) pingAll()
         onDone(ok)
+    }
+
+    /** Imports what a QR code contained: vless:// link(s) or a subscription URL. */
+    fun importScanned(text: String, onDone: (Boolean) -> Unit) {
+        val t = text.trim()
+        if (t.contains("vless://", ignoreCase = true)) addLinks(t, "", onDone) else addLinks("", t, onDone)
     }
 
     fun refreshSubscription() = viewModelScope.launch {

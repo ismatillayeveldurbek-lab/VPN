@@ -5,7 +5,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -60,6 +59,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uz.tulpor.vpn.R
+import uz.tulpor.vpn.ui.components.loop
+import uz.tulpor.vpn.ui.components.rememberMotionTransition
 import uz.tulpor.vpn.ui.components.GoldButton
 import uz.tulpor.vpn.ui.components.appear
 import uz.tulpor.vpn.ui.components.bouncyClickable
@@ -70,11 +71,11 @@ import uz.tulpor.vpn.ui.theme.TulporColors
 @Composable
 fun PremiumScreen(onClose: () -> Unit) {
     var plan by rememberSaveable { mutableIntStateOf(1) }
-    val inf = rememberInfiniteTransition(label = "premium")
-    val float by inf.animateFloat(-6f, 6f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "f")
-    val tilt by inf.animateFloat(-2.5f, 2.5f, infiniteRepeatable(tween(3400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "t")
-    val glow by inf.animateFloat(0.35f, 0.7f, infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "g")
-    val shimmer by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, delayMillis = 900, easing = LinearEasing)), label = "s")
+    val inf = rememberMotionTransition("premium")
+    val float by inf.loop(-6f, 6f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "f", rest = 0f)
+    val tilt by inf.loop(-2.5f, 2.5f, infiniteRepeatable(tween(3400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "t", rest = 0f)
+    val glow by inf.loop(0.35f, 0.7f, infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "g")
+    val shimmer by inf.loop(0f, 1f, infiniteRepeatable(tween(2400, delayMillis = 900, easing = LinearEasing)), label = "s")
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp),
     ) {

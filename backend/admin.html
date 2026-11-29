@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tulpor Admin</title>
+<style>
+:root{--bg:#0e0b2a;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.14);--t1:#f5f3ff;--t2:#b7b1e3;--t3:#8a84c0;--gold:#fbbf24;--amber:#f59e0b;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--t1);
+  background:radial-gradient(60% 40% at 10% 0%,#7c3aedaa,transparent 70%),radial-gradient(50% 40% at 100% 30%,#4f46e588,transparent 70%),
+  radial-gradient(50% 40% at 80% 100%,#f59e0b44,transparent 70%),linear-gradient(#1a1250,var(--bg));background-attachment:fixed}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+h1{margin:0;font-size:26px}h1 span{color:var(--gold)}
+.sub{color:var(--t2);margin:4px 0 22px}
+.glass{background:var(--card);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{padding:14px 16px}.stat b{display:block;font-size:26px}.stat small{color:var(--t3)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;padding:12px;margin-bottom:16px;align-items:center}
+input,button{font:inherit;color:inherit}
+input{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+input:focus{outline:2px solid var(--gold);outline-offset:1px}
+button{border:1px solid var(--line);background:rgba(255,255,255,.08);border-radius:12px;padding:9px 14px;cursor:pointer;white-space:nowrap}
+button:hover{background:rgba(255,255,255,.16)}
+button.gold{background:linear-gradient(135deg,#fde68a,var(--amber));color:#2a1a00;border:0;font-weight:600}
+button.danger{color:#fecaca;border-color:#ef444466}
+.grow{flex:1 1 220px}
+.list{display:flex;flex-direction:column;gap:10px}
+.row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:14px 16px;align-items:center}
+.email{font-weight:600;word-break:break-all}
+.meta{color:var(--t3);font-size:13px;margin-top:2px}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;margin-right:6px}
+.on{background:#22c55e22;color:#86efac}.off{background:#ef444422;color:#fca5a5}.blk{background:#ffffff1a;color:var(--t2)}
+.actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.note{color:var(--t2);font-size:13px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.empty{padding:30px;text-align:center;color:var(--t3)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:#1d1750;border:1px solid var(--line);opacity:0;transition:.25s;pointer-events:none}
+#toast.show{opacity:1}
+@media (max-width:640px){.row{grid-template-columns:1fr}.actions{justify-content:flex-start}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tulpor <span>Admin</span></h1>
+  <p class="sub">Foydalanuvchilar va obunalar</p>
+
+  <div class="stats">
+    <div class="glass stat"><b id="sTotal">–</b><small>Jami foydalanuvchi</small></div>
+    <div class="glass stat"><b id="sActive">–</b><small>Faol obuna</small></div>
+    <div class="glass stat"><b id="sExpired">–</b><small>Muddati tugagan</small></div>
+    <div class="glass stat"><b id="sToday">–</b><small>Bugun yangi</small></div>
+  </div>
+
+  <div class="glass bar">
+    <input id="q" class="grow" placeholder="Email bo'yicha qidirish" autocomplete="off">
+    <input id="newEmail" class="grow" placeholder="Yangi foydalanuvchi emaili" autocomplete="off">
+    <input id="newDays" type="number" value="30" min="0" max="3650" style="width:90px" title="Kunlar">
+    <button class="gold" id="add">Qo'shish</button>
+  </div>
+
+  <div id="list" class="list"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = iso => new Date(iso).toLocaleString('uz-UZ', {year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'});
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2200); }
+
+async function api(path, opts={}){
+  const res = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  const body = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function btn(label, cls, fn){ const b=el('button', cls, label); b.onclick=fn; return b; }
+
+async function act(fn, ok){ try{ await fn(); toast(ok); load(); }catch(e){ toast('Xato: '+e.message); } }
+
+function render(data){
+  const users = data.users, now = new Date(data.now), list = $('list');
+  list.replaceChildren();
+  const today = now.toISOString().slice(0,10);
+  $('sTotal').textContent = users.length;
+  $('sActive').textContent = users.filter(x=>x.active).length;
+  $('sExpired').textContent = users.filter(x=>!x.active && !x.user.blocked).length;
+  $('sToday').textContent = users.filter(x=>x.user.createdAt.slice(0,10)===today).length;
+  if(!users.length){ list.append(el('div','glass empty','Foydalanuvchi topilmadi')); return; }
+
+  for(const {user:u, active} of users){
+    const row = el('div','glass row'), left = el('div');
+    left.append(el('div','email',u.email));
+    const meta = el('div','meta');
+    meta.append(el('span', 'pill '+(u.blocked?'blk':active?'on':'off'), u.blocked?'Bloklangan':active?'Faol':'Tugagan'));
+    meta.append(document.createTextNode('Muddati: '+fmt(u.expiresAt)+' · Ro\'yxatdan: '+fmt(u.createdAt)+
+      (u.lastSeen && !u.lastSeen.startsWith('0001') ? ' · Oxirgi kirish: '+fmt(u.lastSeen) : '')));
+    left.append(meta);
+    if(u.note) left.append(el('div','note',u.note));
+
+    const a = el('div','actions'), id = u.id, post = (p,b)=>api('/admin/api/users/'+id+p,{method:'POST',body:JSON.stringify(b)});
+    a.append(
+      btn('+7 kun','',()=>act(()=>post('/extend',{days:7}),'+7 kun qo\'shildi')),
+      btn('+30 kun','gold',()=>act(()=>post('/extend',{days:30}),'+30 kun qo\'shildi')),
+      btn('+365 kun','',()=>act(()=>post('/extend',{days:365}),'+1 yil qo\'shildi')),
+      btn('To\'xtatish','',()=>act(()=>post('/expire',{}),'Obuna to\'xtatildi')),
+      btn(u.blocked?'Blokdan chiqarish':'Bloklash','',()=>act(()=>post('/block',{blocked:!u.blocked}),u.blocked?'Blokdan chiqarildi':'Bloklandi')),
+      btn('Izoh','',()=>{ const n=prompt('Izoh (masalan: to\'lov 25 000 so\'m, Click)', u.note||''); if(n!==null) act(()=>post('/note',{note:n}),'Izoh saqlandi'); }),
+      btn('O\'chirish','danger',()=>{ if(confirm(u.email+' o\'chirilsinmi?')) act(()=>api('/admin/api/users/'+id,{method:'DELETE'}),'O\'chirildi'); }),
+    );
+    row.append(left, a);
+    list.append(row);
+  }
+}
+
+let timer;
+async function load(){ try{ render(await api('/admin/api/users?q='+encodeURIComponent($('q').value))); }catch(e){ toast('Xato: '+e.message); } }
+$('q').oninput = ()=>{ clearTimeout(timer); timer=setTimeout(load,250); };
+$('add').onclick = ()=>act(()=>api('/admin/api/users',{method:'POST',body:JSON.stringify({email:$('newEmail').value, days:+$('newDays').value})}).then(()=>{$('newEmail').value='';}), 'Foydalanuvchi qo\'shildi');
+load();
+</script>
+</body>
+</html>

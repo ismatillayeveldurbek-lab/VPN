@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Build
@@ -46,7 +48,11 @@ class TulporVpnService : VpnService() {
     private val lock = Mutex()
     private var tun: ParcelFileDescriptor? = null
     private var statsJob: Job? = null
+    private var watchdogJob: Job? = null
     private var currentServer: Server? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var activeNetwork: Network? = null
+    @Volatile private var online = true
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -63,32 +69,58 @@ class TulporVpnService : VpnService() {
         return START_STICKY
     }
 
-    private suspend fun connect() = lock.withLock {
-        VpnState.set(VpnStatus.Connecting)
+    /**
+     * Connects, or switches servers when [reconnect] is true. The new VPN interface is
+     * established before the old one is closed, so traffic never leaks outside the tunnel
+     * during a switch.
+     */
+    private suspend fun connect(reconnect: Boolean = false) = lock.withLock {
+        val wasConnected = VpnState.status.value as? VpnStatus.Connected
+        if (!reconnect) VpnState.set(VpnStatus.Connecting)
         refreshTile()
+        var newPfd: ParcelFileDescriptor? = null
         try {
             val app = application as TulporApp
             val settings = app.settings.current()
-            ConnectionLog.start(this, "Ulanish boshlandi · Tulpor ${uz.tulpor.vpn.BuildConfig.VERSION_NAME} · Xray ${runCatching { Tulpor.version() }.getOrDefault("?")}")
+            if (reconnect) {
+                ConnectionLog.add(this, "Qayta ulanish…")
+            } else {
+                ConnectionLog.start(this, "Ulanish boshlandi · Tulpor ${uz.tulpor.vpn.BuildConfig.VERSION_NAME} · Xray ${runCatching { Tulpor.version() }.getOrDefault("?")}")
+            }
             val server = pickServer(app.servers.all(), settings)
             ConnectionLog.add(this, "Server: ${server.name} (${server.address}:${server.port}, ${server.network}/${server.security})")
 
-            stopEngine()
-            val pfd = buildTun(settings) ?: throw IllegalStateException(getString(R.string.error_vpn_permission))
-            tun = pfd
+            statsJob?.cancel()
+            newPfd = buildTun(settings) ?: throw IllegalStateException(getString(R.string.error_vpn_permission))
             ConnectionLog.add(this, "VPN interfeysi tayyor, split=${settings.splitMode}, .uz to'g'ridan=${settings.bypassUz}")
             val options = ConfigBuilder.Options(
                 bypassUz = settings.bypassUz,
                 errorLogPath = ConnectionLog.file(this).absolutePath,
             )
-            Tulpor.start(ConfigBuilder.vpnConfig(server, options), pfd.fd.toLong())
-            ConnectionLog.add(this, "Ulandi ✓")
+            // Tulpor.start stops the previous Xray instance itself before starting the new one.
+            Tulpor.start(ConfigBuilder.vpnConfig(server, options), newPfd.fd.toLong())
+            val old = tun
+            tun = newPfd
+            newPfd = null
+            runCatching { old?.close() }
+            ConnectionLog.add(this, if (reconnect) "Qayta ulandi ✓" else "Ulandi ✓")
 
             currentServer = server
-            VpnState.set(VpnStatus.Connected(server, SystemClock.elapsedRealtime()))
-            notify(buildNotification(getString(R.string.status_connected), server))
+            val since = if (reconnect && wasConnected != null) wasConnected.sinceElapsedMs else SystemClock.elapsedRealtime()
+            VpnState.set(VpnStatus.Connected(server, since))
+            val title = getString(if (reconnect) R.string.status_reconnected else R.string.status_connected)
+            notify(buildNotification(title, server))
             startStats(server)
+            startMonitoring()
         } catch (e: Throwable) {
+            runCatching { newPfd?.close() }
+            if (reconnect && tun != null) {
+                // Keep the existing tunnel (and the user's traffic protected) and try again later.
+                ConnectionLog.add(this, "Qayta ulanib bo'lmadi: ${e.message ?: e.javaClass.simpleName}")
+                currentServer?.let { startStats(it) }
+                refreshTile()
+                return@withLock
+            }
             Log.e(TAG, "connect failed", e)
             ConnectionLog.add(this, "XATO: ${e.message ?: e.javaClass.simpleName}")
             stopEngine()
@@ -177,7 +209,7 @@ class TulporVpnService : VpnService() {
                 )
                 lastRx = rx; lastTx = tx
                 VpnState.setTraffic(t)
-                if (++tick % 2 == 0) notify(buildNotification(getString(R.string.status_connected), server, t))
+                if (++tick % 2 == 0 && online) notify(buildNotification(getString(R.string.status_connected), server, t))
             }
         }
     }
@@ -196,11 +228,104 @@ class TulporVpnService : VpnService() {
     }
 
     private fun stopEngine() {
+        stopMonitoring()
         statsJob?.cancel()
         statsJob = null
         runCatching { Tulpor.stop() }
         runCatching { tun?.close() }
         tun = null
+    }
+
+    // --- auto-reconnect ---------------------------------------------------------------
+
+    /**
+     * Follows the phone's real (non-VPN) network and periodically verifies the server.
+     * Our own app is excluded from the VPN, so the default network seen here is Wi-Fi or
+     * mobile data, and the health check reaches the server directly.
+     */
+    private fun startMonitoring() {
+        if (networkCallback == null) {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    val changed = activeNetwork != null && activeNetwork != network
+                    val cameBack = !online
+                    activeNetwork = network
+                    online = true
+                    setUnderlyingNetworks(arrayOf(network))
+                    if (changed || cameBack) {
+                        ConnectionLog.add(this@TulporVpnService, if (cameBack) "Internet qaytdi" else "Tarmoq o'zgardi")
+                        scheduleHealthCheck(delayMs = 2_000)
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    if (network != activeNetwork) return
+                    online = false
+                    setUnderlyingNetworks(null)
+                    ConnectionLog.add(this@TulporVpnService, "Internet uzildi, kutilmoqda…")
+                    currentServer?.let { notify(buildNotification(getString(R.string.status_waiting_network), it)) }
+                }
+            }
+            runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { networkCallback = cb }
+        }
+        scheduleHealthCheck(delayMs = HEALTH_INTERVAL_MS)
+    }
+
+    private fun stopMonitoring() {
+        watchdogJob?.cancel()
+        watchdogJob = null
+        networkCallback?.let { cb ->
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
+        activeNetwork = null
+        online = true
+    }
+
+    /** (Re)starts the watchdog loop, first check after [delayMs]. */
+    private fun scheduleHealthCheck(delayMs: Long) {
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch {
+            delay(delayMs)
+            var failures = 0
+            while (isActive) {
+                val server = currentServer ?: return@launch
+                if (online) {
+                    val d = Pinger.measure(server)
+                    if (d >= 0) {
+                        if (failures > 0) {
+                            ConnectionLog.add(this@TulporVpnService, "Server yana javob beryapti ($d ms)")
+                            notify(buildNotification(getString(R.string.status_connected), server))
+                        }
+                        failures = 0
+                    } else {
+                        failures++
+                        ConnectionLog.add(this@TulporVpnService, "Server tekshiruvi: javob yo'q ($failures)")
+                        if (failures >= 2) onServerDown(server)
+                    }
+                }
+                delay(if (failures > 0) HEALTH_RETRY_MS else HEALTH_INTERVAL_MS)
+            }
+        }
+    }
+
+    /**
+     * In "fastest server" mode, switch to another server that answers. When the user picked
+     * a specific server we keep it (and keep retrying) instead of silently moving them.
+     */
+    private suspend fun onServerDown(server: Server) {
+        val app = application as TulporApp
+        val settings = app.settings.current()
+        notify(buildNotification(getString(R.string.status_server_not_responding), server))
+        if (settings.selectedServerId != AppSettings.AUTO_SERVER) return
+        val others = app.servers.all().filter { it.id != server.id && (!it.premium || settings.isPremium) }
+        if (others.isEmpty()) return
+        Pinger.measureAll(others)
+        if (others.any { (Pinger.results.value[it.id] ?: -1) >= 0 }) {
+            ConnectionLog.add(this, "Boshqa serverga o'tilmoqda…")
+            scope.launch { connect(reconnect = true) }
+        }
     }
 
     override fun onRevoke() {
@@ -278,6 +403,8 @@ class TulporVpnService : VpnService() {
     companion object {
         private const val TAG = "TulporVpn"
         private const val NOTIFICATION_ID = 1
+        private const val HEALTH_INTERVAL_MS = 60_000L
+        private const val HEALTH_RETRY_MS = 15_000L
         const val ACTION_CONNECT = "uz.tulpor.vpn.CONNECT"
         const val ACTION_DISCONNECT = "uz.tulpor.vpn.DISCONNECT"
 

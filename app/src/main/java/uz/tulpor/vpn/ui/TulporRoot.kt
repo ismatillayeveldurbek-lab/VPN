@@ -63,6 +63,8 @@ object Routes {
     const val PREMIUM = "premium"
     const val APPS = "apps"
     const val LOG = "log"
+    const val SCAN = "scan"
+    const val ACCOUNT = "account"
 }
 
 @Composable
@@ -81,6 +83,7 @@ fun TulporRoot(
     val servers by vm.servers.collectAsStateWithLifecycle()
     val pings by vm.pings.collectAsStateWithLifecycle()
     val pinging by vm.pinging.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
     val hazeState = rememberHazeState()
     val snackbar = remember { SnackbarHostState() }
     var showAdd by remember { mutableStateOf(false) }
@@ -129,6 +132,9 @@ fun TulporRoot(
                         settings = settings, onAutoConnect = vm::setAutoConnect, onBypassUz = vm::setBypassUz,
                         onOpenApps = { nav.navigate(Routes.APPS) }, onRefreshSubscription = vm::refreshSubscription,
                         onOpenLog = { nav.navigate(Routes.LOG) },
+                        accountEnabled = vm.accountEnabled,
+                        account = account,
+                        onOpenAccount = { nav.navigate(Routes.ACCOUNT) },
                     )
                 }
                 composable(
@@ -140,6 +146,34 @@ fun TulporRoot(
                     AppsScreen(
                         mode = settings.splitMode, selected = settings.splitApps,
                         onMode = vm::setSplitMode, onSelected = vm::setSplitApps, onBack = { nav.popBackStack() },
+                    )
+                }
+                composable(
+                    Routes.ACCOUNT,
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },
+                    exitTransition = { fadeOut(tween(150)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
+                ) {
+                    uz.tulpor.vpn.ui.settings.AccountScreen(
+                        account = account,
+                        onRequestCode = { vm.requestLoginCode(it) },
+                        onVerify = { e, c -> vm.verifyLogin(e, c) },
+                        onLogout = { vm.logout() },
+                        onBack = { nav.popBackStack() },
+                    )
+                }
+                composable(
+                    Routes.SCAN,
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(380)) + fadeIn(tween(250)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(320)) + fadeOut(tween(220)) },
+                ) {
+                    uz.tulpor.vpn.ui.servers.QrScannerScreen(
+                        onResult = { text ->
+                            vm.importScanned(text) { ok ->
+                                if (ok) nav.navigateTab(Routes.SERVERS) else nav.popBackStack()
+                            }
+                        },
+                        onClose = { nav.popBackStack() },
                     )
                 }
                 composable(
@@ -188,6 +222,7 @@ fun TulporRoot(
             initialText = pendingImport.orEmpty(),
             initialSubscription = settings.subscriptionUrl.takeIf { it.isNotBlank() && pendingImport == null }.orEmpty(),
             onDismiss = { showAdd = false; onImportConsumed() },
+            onScan = { showAdd = false; onImportConsumed(); nav.navigate(Routes.SCAN) },
             onAdd = { links, sub ->
                 vm.addLinks(links, sub) { ok ->
                     if (ok) {
