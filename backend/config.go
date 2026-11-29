@@ -57,7 +57,7 @@ func loadConfig() (Config, error) {
 		return c, fmt.Errorf("TULPOR_PLANS: %w", err)
 	}
 	c.Payment.Plans = plans
-	days, err := strconv.Atoi(env("TULPOR_TRIAL_DAYS", "3"))
+	days, err := strconv.Atoi(env("TULPOR_TRIAL_DAYS", "0"))
 	if err != nil || days < 0 {
 		return c, fmt.Errorf("TULPOR_TRIAL_DAYS must be a non-negative number")
 	}

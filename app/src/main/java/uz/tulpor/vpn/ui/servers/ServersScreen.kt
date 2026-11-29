@@ -79,40 +79,26 @@ import uz.tulpor.vpn.ui.components.bouncyClickable
 import uz.tulpor.vpn.ui.components.glass
 import uz.tulpor.vpn.ui.theme.TulporColors
 
-private enum class Tab { ALL, FREE, PREMIUM }
-
 @Composable
 fun ServersScreen(
     servers: List<Server>,
     selectedId: String,
     pings: Map<String, Long>,
     pinging: Boolean,
-    isPremium: Boolean,
+    active: Boolean,
     onSelect: (String) -> Unit,
     onPingAll: () -> Unit,
-    onAdd: () -> Unit,
-    onDelete: (Server) -> Unit,
     onPremium: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var tab by rememberSaveable { mutableStateOf(Tab.ALL) }
-    var toDelete by remember { mutableStateOf<Server?>(null) }
     val entering = rememberEntranceWindow()
 
     val filtered = servers.filter { s ->
         val q = query.trim().lowercase()
         val matches = q.isEmpty() || listOf(s.name, s.city, Countries.displayName(s.country), s.country)
             .any { it.lowercase().contains(q) }
-        val inTab = when (tab) {
-            Tab.ALL -> true
-            Tab.FREE -> !s.premium
-            Tab.PREMIUM -> s.premium
-        }
-        matches && inTab
+        matches
     }
-    val mine = filtered.filter { it.source != Server.SOURCE_BUILTIN }
-    val free = filtered.filter { it.source == Server.SOURCE_BUILTIN && !it.premium }
-    val premium = filtered.filter { it.source == Server.SOURCE_BUILTIN && it.premium }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
@@ -126,10 +112,6 @@ fun ServersScreen(
             RoundIcon(onClick = onPingAll) {
                 Icon(Icons.Rounded.Refresh, stringResource(R.string.ping_all), tint = TulporColors.Text1,
                     modifier = Modifier.rotate(if (pinging) angle else 0f))
-            }
-            Spacer(Modifier.width(8.dp))
-            RoundIcon(gold = true, onClick = onAdd) {
-                Icon(Icons.Rounded.Add, stringResource(R.string.add_server), tint = TulporColors.OnGold)
             }
         }
 
@@ -154,15 +136,9 @@ fun ServersScreen(
             }
         }
 
-        SegmentedControl(
-            options = listOf(stringResource(R.string.tab_all), stringResource(R.string.tab_free), stringResource(R.string.tab_premium)),
-            selected = tab.ordinal,
-            onSelect = { tab = Tab.entries[it] },
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-        )
-
+        Spacer(Modifier.height(14.dp))
         if (servers.isEmpty()) {
-            EmptyState(onAdd)
+            EmptyState(active, onPremium)
             return@Column
         }
 
@@ -170,7 +146,7 @@ fun ServersScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 110.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (tab != Tab.PREMIUM) item("auto") {
+            item("auto") {
                 Row(
                     Modifier
                         .animateItem()
@@ -190,28 +166,8 @@ fun ServersScreen(
                     SelectedCheck(selectedId == AppSettings.AUTO_SERVER)
                 }
             }
-            var idx = 1
-            section(R.string.section_my, mine, idx, entering, selectedId, pings, isPremium, onSelect, onPremium) { toDelete = it }
-            idx += mine.size + 1
-            section(R.string.section_free, free, idx, entering, selectedId, pings, isPremium, onSelect, onPremium, null)
-            idx += free.size + 1
-            section(R.string.section_premium, premium, idx, entering, selectedId, pings, isPremium, onSelect, onPremium, null)
+            section(R.string.section_locations, filtered, 1, entering, selectedId, pings, onSelect)
         }
-    }
-
-    toDelete?.let { s ->
-        AlertDialog(
-            onDismissRequest = { toDelete = null },
-            title = { Text(s.name) },
-            text = { Text("${s.address}:${s.port}") },
-            confirmButton = {
-                TextButton(onClick = { onDelete(s); toDelete = null }) {
-                    Text(stringResource(R.string.delete), color = TulporColors.Red)
-                }
-            },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(stringResource(R.string.cancel)) } },
-            containerColor = Color(0xFF1D1750),
-        )
     }
 }
 
@@ -222,10 +178,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     entering: () -> Boolean,
     selectedId: String,
     pings: Map<String, Long>,
-    isPremium: Boolean,
     onSelect: (String) -> Unit,
-    onPremium: () -> Unit,
-    onLongPress: ((Server) -> Unit)?,
 ) {
     if (list.isEmpty()) return
     item("h$title") {
@@ -238,9 +191,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     itemsIndexed(list, key = { _, it -> it.id }) { i, s ->
         ServerRow(
             Modifier.animateItem().appear(startIndex + 1 + i, entering()),
-            s, selectedId == s.id, pings[s.id], locked = s.premium && !isPremium,
-            onClick = { if (s.premium && !isPremium) onPremium() else onSelect(s.id) },
-            onLongClick = onLongPress?.let { { it(s) } },
+            s, selectedId == s.id, pings[s.id], onClick = { onSelect(s.id) },
         )
     }
 }
@@ -251,14 +202,12 @@ private fun ServerRow(
     s: Server,
     selected: Boolean,
     ping: Long?,
-    locked: Boolean,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)?,
 ) {
     Row(
         modifier
             .fillMaxWidth()
-            .bouncyClickable(RoundedCornerShape(16.dp), onLongClick = onLongClick, onClick = onClick)
+            .bouncyClickable(RoundedCornerShape(16.dp), onClick = onClick)
             .glass(RoundedCornerShape(16.dp), selected = selected)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -284,13 +233,8 @@ private fun ServerRow(
         }
         Spacer(Modifier.width(8.dp))
         Box(contentAlignment = Alignment.Center) {
-            when {
-                locked -> Icon(Icons.Rounded.WorkspacePremium, null, tint = TulporColors.Gold, modifier = Modifier.size(18.dp))
-                else -> {
-                    androidx.compose.animation.AnimatedVisibility(!selected, enter = fadeIn(), exit = fadeOut()) { PingBars(ping) }
-                    SelectedCheck(selected)
-                }
-            }
+            androidx.compose.animation.AnimatedVisibility(!selected, enter = fadeIn(), exit = fadeOut()) { PingBars(ping) }
+            SelectedCheck(selected)
         }
     }
 }
@@ -319,16 +263,21 @@ private fun RoundIcon(gold: Boolean = false, onClick: () -> Unit, content: @Comp
 }
 
 @Composable
-private fun EmptyState(onAdd: () -> Unit) {
+private fun EmptyState(active: Boolean, onPremium: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(20.dp).appear(0).glass(RoundedCornerShape(22.dp)).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.empty_servers_title), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Icon(Icons.Rounded.WorkspacePremium, null, tint = TulporColors.Gold, modifier = Modifier.size(40.dp))
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(if (active) R.string.servers_loading_title else R.string.locked_title),
+            style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.empty_servers_text), color = TulporColors.Text2, fontSize = 14.sp,
+        Text(stringResource(if (active) R.string.servers_loading_text else R.string.locked_text), color = TulporColors.Text2, fontSize = 14.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Spacer(Modifier.height(18.dp))
-        uz.tulpor.vpn.ui.components.GoldButton(stringResource(R.string.add_server), onClick = onAdd)
+        if (!active) {
+            Spacer(Modifier.height(18.dp))
+            uz.tulpor.vpn.ui.components.GoldButton(stringResource(R.string.get_premium), onClick = onPremium)
+        }
     }
 }

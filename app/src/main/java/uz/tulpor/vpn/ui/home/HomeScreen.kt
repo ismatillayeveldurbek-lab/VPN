@@ -87,6 +87,7 @@ import uz.tulpor.vpn.ui.components.rememberMotionTransition
 import uz.tulpor.vpn.data.Countries
 import uz.tulpor.vpn.data.Server
 import uz.tulpor.vpn.ui.components.AutoBadge
+import uz.tulpor.vpn.ui.components.PremiumBadge
 import uz.tulpor.vpn.ui.components.Flag
 import uz.tulpor.vpn.ui.components.GoldBrush
 import uz.tulpor.vpn.ui.components.PingBars
@@ -107,6 +108,7 @@ fun HomeScreen(
     onToggle: () -> Unit,
     onOpenServers: () -> Unit,
     onOpenPremium: () -> Unit,
+    active: Boolean = true,
 ) {
     val connected = status is VpnStatus.Connected
     val busy = status is VpnStatus.Connecting || status is VpnStatus.Disconnecting
@@ -155,6 +157,7 @@ fun HomeScreen(
             status is VpnStatus.Failed -> status.message
             connected -> stringResource(R.string.status_connected)
             busy -> ""
+            !active -> stringResource(R.string.locked_hint)
             else -> stringResource(R.string.tap_to_connect)
         }
         AnimatedContent(hint, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(150)) }, label = "hint") { h ->
@@ -163,6 +166,7 @@ fun HomeScreen(
                 color = when {
                     connected -> TulporColors.Green
                     status is VpnStatus.Failed -> TulporColors.Red.copy(alpha = .9f)
+                    !active -> TulporColors.Gold
                     else -> TulporColors.Text3
                 },
                 fontWeight = if (connected) FontWeight.SemiBold else FontWeight.Normal,
@@ -185,7 +189,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
-        ServerCard(server = server, ping = serverPing, hasServers = hasServers, onClick = onOpenServers)
+        ServerCard(server = server, ping = serverPing, hasServers = hasServers, active = active, onClick = onOpenServers)
     }
 }
 
@@ -402,7 +406,7 @@ private fun StatTile(modifier: Modifier, label: String, bps: Long, down: Boolean
 }
 
 @Composable
-private fun ServerCard(server: Server?, ping: Long?, hasServers: Boolean, onClick: () -> Unit) {
+private fun ServerCard(server: Server?, ping: Long?, hasServers: Boolean, active: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -422,17 +426,19 @@ private fun ServerCard(server: Server?, ping: Long?, hasServers: Boolean, onClic
             label = "server",
         ) { (_, has, p) ->
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (server == null) AutoBadge() else Flag(server.country)
+                if (!active) PremiumBadge() else if (server == null) AutoBadge() else Flag(server.country)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     val title = when {
-                        !has -> stringResource(R.string.add_server)
+                        !active -> stringResource(R.string.get_premium)
+                        !has -> stringResource(R.string.servers_loading_title)
                         server == null -> stringResource(R.string.fastest_server)
                         server.country.isNotBlank() -> Countries.displayName(server.country)
                         else -> server.name
                     }
                     val sub = when {
-                        !has -> stringResource(R.string.empty_servers_title)
+                        !active -> stringResource(R.string.locked_short)
+                        !has -> ""
                         server == null -> stringResource(R.string.auto_selected)
                         else -> listOfNotNull(
                             server.city.ifBlank { null } ?: server.name.takeIf { server.country.isNotBlank() && it != title },

@@ -45,7 +45,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.chrisbanes.haze.rememberHazeState
 import uz.tulpor.vpn.R
-import uz.tulpor.vpn.data.AppSettings
 import uz.tulpor.vpn.ui.components.GlassBackground
 import uz.tulpor.vpn.ui.components.GlassNavBar
 import uz.tulpor.vpn.ui.components.Glow
@@ -53,7 +52,6 @@ import uz.tulpor.vpn.ui.components.LocalHazeState
 import uz.tulpor.vpn.ui.components.NavItem
 import uz.tulpor.vpn.ui.home.HomeScreen
 import uz.tulpor.vpn.ui.premium.PremiumScreen
-import uz.tulpor.vpn.ui.servers.AddServerSheet
 import uz.tulpor.vpn.ui.servers.ServersScreen
 import uz.tulpor.vpn.ui.settings.AppsScreen
 import uz.tulpor.vpn.ui.settings.SettingsScreen
@@ -66,7 +64,6 @@ object Routes {
     const val PREMIUM = "premium"
     const val APPS = "apps"
     const val LOG = "log"
-    const val SCAN = "scan"
     const val ACCOUNT = "account"
     const val PAY = "pay/{plan}"
     const val ADMIN = "admin"
@@ -75,9 +72,8 @@ object Routes {
 @Composable
 fun TulporRoot(
     vm: MainViewModel,
-    pendingImport: String?,
-    onImportConsumed: () -> Unit,
     onToggleVpn: () -> Unit,
+    onInstallUpdate: () -> Unit,
 ) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -89,16 +85,21 @@ fun TulporRoot(
     val pings by vm.pings.collectAsStateWithLifecycle()
     val pinging by vm.pinging.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
+    val accountLoaded by vm.accountLoaded.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
     val hazeState = rememberHazeState()
     val snackbar = remember { SnackbarHostState() }
-    var showAdd by remember { mutableStateOf(false) }
+    // VPN works only with an active subscription; servers come with the account.
+    val active = account?.active == true || !vm.accountEnabled
+    val running = status is VpnStatus.Connected || status == VpnStatus.Connecting
 
     LaunchedEffect(Unit) {
         vm.messages.collect {
             snackbar.showSnackbar(it, duration = if (it.length > 60) SnackbarDuration.Long else SnackbarDuration.Short)
         }
     }
-    LaunchedEffect(pendingImport) { if (pendingImport != null) showAdd = true }
+    // Subscription ended while connected: the server no longer accepts this user anyway.
+    LaunchedEffect(active, accountLoaded) { if (accountLoaded && !active && running) vm.disconnect() }
 
     val glow = when {
         route == Routes.PREMIUM -> Glow.Premium
@@ -109,6 +110,15 @@ fun TulporRoot(
 
     CompositionLocalProvider(LocalHazeState provides hazeState) {
         GlassBackground(glow, hazeState) {
+          // A new user signs in first; the main app opens after that.
+          val signedOut = vm.accountEnabled && account == null
+          if (accountLoaded) androidx.compose.animation.Crossfade(signedOut, animationSpec = tween(350), label = "gate") { gate ->
+          if (gate) {
+            uz.tulpor.vpn.ui.onboarding.WelcomeScreen(
+                onRequestCode = { vm.requestLoginCode(it) },
+                onVerify = { e, c -> vm.verifyLogin(e, c) },
+            )
+          } else Box(Modifier.fillMaxSize()) {
             NavHost(
                 nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
                 // Tabs: soft fade with a slight zoom. Pushed screens override this below.
@@ -123,23 +133,23 @@ fun TulporRoot(
                         status = status, traffic = traffic, server = shown,
                         serverPing = shown?.let { pings[it.id] },
                         hasServers = servers.isNotEmpty(),
-                        onToggle = { if (servers.isEmpty()) showAdd = true else onToggleVpn() },
-                        onOpenServers = { if (servers.isEmpty()) showAdd = true else nav.navigateTab(Routes.SERVERS) },
+                        active = active,
+                        onToggle = { if (!active && !running) nav.navigate(Routes.PREMIUM) else onToggleVpn() },
+                        onOpenServers = { if (!active) nav.navigate(Routes.PREMIUM) else nav.navigateTab(Routes.SERVERS) },
                         onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                     )
                 }
                 composable(Routes.SERVERS) {
                     ServersScreen(
                         servers = servers, selectedId = settings.selectedServerId, pings = pings, pinging = pinging,
-                        isPremium = settings.isPremium,
-                        onSelect = vm::selectServer, onPingAll = vm::pingAll, onAdd = { showAdd = true },
-                        onDelete = { vm.removeServer(it.id) }, onPremium = { nav.navigate(Routes.PREMIUM) },
+                        active = active,
+                        onSelect = vm::selectServer, onPingAll = vm::pingAll, onPremium = { nav.navigate(Routes.PREMIUM) },
                     )
                 }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         settings = settings, onAutoConnect = vm::setAutoConnect,
-                        onOpenApps = { nav.navigate(Routes.APPS) }, onRefreshSubscription = vm::refreshSubscription,
+                        onOpenApps = { nav.navigate(Routes.APPS) }, onCheckUpdate = { vm.checkUpdate(manual = true) },
                         onOpenLog = { nav.navigate(Routes.LOG) },
                         accountEnabled = vm.accountEnabled,
                         account = account,
@@ -179,20 +189,6 @@ fun TulporRoot(
                         onVerify = { e, c -> vm.verifyLogin(e, c) },
                         onLogout = { vm.logout() },
                         onBack = { nav.popBackStack() },
-                    )
-                }
-                composable(
-                    Routes.SCAN,
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
-                ) {
-                    uz.tulpor.vpn.ui.servers.QrScannerScreen(
-                        onResult = { text ->
-                            vm.importScanned(text) { ok ->
-                                if (ok) nav.navigateTab(Routes.SERVERS) else nav.popBackStack()
-                            }
-                        },
-                        onClose = { nav.popBackStack() },
                     )
                 }
                 composable(
@@ -263,25 +259,18 @@ fun TulporRoot(
                     modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                 )
             } }
+          }
+          }
             SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
     }
 
-    if (showAdd) {
-        AddServerSheet(
-            initialText = pendingImport.orEmpty(),
-            initialSubscription = settings.subscriptionUrl.takeIf { it.isNotBlank() && pendingImport == null }.orEmpty(),
-            onDismiss = { showAdd = false; onImportConsumed() },
-            onScan = { showAdd = false; onImportConsumed(); nav.navigate(Routes.SCAN) },
-            onAdd = { links, sub ->
-                vm.addLinks(links, sub) { ok ->
-                    if (ok) {
-                        showAdd = false
-                        onImportConsumed()
-                        if (settings.selectedServerId == AppSettings.AUTO_SERVER && route != Routes.SERVERS) nav.navigateTab(Routes.SERVERS)
-                    }
-                }
-            },
+    if (update !is uz.tulpor.vpn.update.UpdateState.None) {
+        uz.tulpor.vpn.ui.update.UpdateDialog(
+            state = update,
+            onDownload = vm::downloadUpdate,
+            onInstall = onInstallUpdate,
+            onLater = { vm.updater.dismiss() },
         )
     }
 }

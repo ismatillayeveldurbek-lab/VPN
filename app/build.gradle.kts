@@ -21,8 +21,8 @@ android {
         applicationId = "uz.tulpor.vpn"
         minSdk = 24
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.6.2"
+        versionCode = 12
+        versionName = "1.7.0"
 
         // Account backend (backend/). Set in ~/.gradle/gradle.properties or with -P:
         //   tulpor.apiUrl=https://<server-ip>:8443   tulpor.apiPin=sha256/...
@@ -115,10 +115,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.haze)
-    implementation(libs.camerax.camera2)
-    implementation(libs.camerax.lifecycle)
-    implementation(libs.camerax.view)
-    implementation(libs.mlkit.barcode)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

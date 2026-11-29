@@ -99,7 +99,7 @@ class ScreenshotTest {
 
     @Test fun servers() = shot("servers") {
         Frame(Glow.Cool, Routes.SERVERS) {
-            ServersScreen(servers, servers[0].id, pings, false, false, {}, {}, {}, {}, {})
+            ServersScreen(servers, servers[0].id, pings, false, true, {}, {}, {})
         }
     }
 
@@ -180,6 +180,29 @@ class ScreenshotTest {
         override suspend fun settings() = uz.tulpor.vpn.data.AdminSettings("8600 1234 5678 9012", "ELDURBEK I.", "so'm",
             listOf(uz.tulpor.vpn.data.AdminPlan(30, 25000), uz.tulpor.vpn.data.AdminPlan(365, 180000)), 3, "tulporvpn@gmail.com")
         override suspend fun saveSettings(s: uz.tulpor.vpn.data.AdminSettings) = s
+        override suspend fun release() = uz.tulpor.vpn.data.Release(12, "1.7.0", "Ilova ichidan yangilanish", false, 17_300_000)
+        override suspend fun releaseMeta(notes: String, required: Boolean) = release()
+        override suspend fun uploadRelease(uri: android.net.Uri, notes: String, required: Boolean, onProgress: (Float) -> Unit) = release()
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_admin_release() = shot("small_admin_release") {
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = 3) }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_welcome() = shot("small_welcome") {
+        Frame(Glow.Default, null) { uz.tulpor.vpn.ui.onboarding.WelcomeScreen({}, { _, _ -> }) }
+    }
+
+    @Test fun home_locked() = shot("home_locked") {
+        Frame(Glow.Default, "home") {
+            HomeScreen(VpnStatus.Disconnected, Traffic(), null, null, hasServers = false, active = false, onToggle = {}, onOpenServers = {}, onOpenPremium = {})
+        }
+    }
+
+    @Test fun servers_locked() = shot("servers_locked") {
+        Frame(Glow.Cool, "servers") { ServersScreen(emptyList(), "auto", emptyMap(), false, false, {}, {}, {}) }
     }
 
     @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")

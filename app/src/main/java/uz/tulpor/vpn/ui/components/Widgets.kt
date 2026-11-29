@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +74,20 @@ fun AutoBadge(size: Dp = 36.dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.Bolt, null, tint = TulporColors.OnGold, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/** Gold crown badge shown where a feature needs Premium. */
+@Composable
+fun PremiumBadge(size: Dp = 36.dp) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(GoldBrush),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.WorkspacePremium, null, tint = TulporColors.OnGold, modifier = Modifier.size(size * 0.55f))
     }
 }
 

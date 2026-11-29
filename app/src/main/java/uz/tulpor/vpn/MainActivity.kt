@@ -24,7 +24,8 @@ import uz.tulpor.vpn.vpn.VpnStatus
 
 class MainActivity : AppCompatActivity() {
     private val vm: MainViewModel by viewModels()
-    private var pendingImport by mutableStateOf<String?>(null)
+    /** Set while the user is in system settings allowing installs; resumes the install on return. */
+    private var installAfterPermission = false
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (VpnService.prepare(this) == null) {
@@ -45,7 +46,8 @@ class MainActivity : AppCompatActivity() {
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        // Keep the splash until we know whether the user is signed in (no login-screen flash).
+        installSplashScreen().setKeepOnScreenCondition { !vm.accountLoaded.value }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         handleIntent(intent)
@@ -58,9 +60,8 @@ class MainActivity : AppCompatActivity() {
                 CompositionLocalProvider(LocalMotionEnabled provides motion) {
                 TulporRoot(
                     vm = vm,
-                    pendingImport = pendingImport,
-                    onImportConsumed = { pendingImport = null },
                     onToggleVpn = ::toggleVpn,
+                    onInstallUpdate = ::installUpdate,
                 )
                 }
             }
@@ -70,6 +71,28 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         vm.refreshAccount()
+        vm.checkUpdate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (installAfterPermission) {
+            installAfterPermission = false
+            if (vm.updater.canInstall()) installUpdate()
+        }
+    }
+
+    /** Hands the downloaded APK to the system installer, asking for the install permission first. */
+    private fun installUpdate() {
+        val ready = vm.update.value as? uz.tulpor.vpn.update.UpdateState.Ready ?: return
+        if (!vm.updater.canInstall()) {
+            installAfterPermission = true
+            vm.showMessage(getString(R.string.update_allow))
+            runCatching { startActivity(vm.updater.allowInstallIntent()) }
+            return
+        }
+        runCatching { startActivity(vm.updater.installIntent(ready.file)) }
+            .onFailure { vm.showMessage(getString(R.string.update_err_network)) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -79,11 +102,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
-        when (intent.action) {
-            Intent.ACTION_VIEW -> intent.dataString?.takeIf { it.startsWith("vless://", true) }?.let { pendingImport = it }
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.contains("vless://", true) }
-                ?.let { pendingImport = it }
-        }
         if (intent.getBooleanExtra(EXTRA_CONNECT, false)) {
             intent.removeExtra(EXTRA_CONNECT)
             startVpn()

@@ -77,7 +77,20 @@ Karta raqami, karta egasi, tariflar, sinov muddati va xabar emailini **admin pan
 - Admin panel → **To'lovlar**: chekni ko'rib, **Tasdiqlash** (obuna avtomatik uzayadi) yoki **Rad etish** (sababi bilan) ni bosasiz. Foydalanuvchiga email boradi.
 - Chek rasmlari serverda saqlanadi: `/var/lib/tulpor/receipts/`.
 
+### Yangi versiyani e'lon qilish (ilova ichidan yangilanish)
+1. Admin panel (brauzer yoki ilova) → **Yangilanish** bo'limi.
+2. **Universal APK** faylni tanlang (`TulporVPN-X.Y.Z-universal.apk` — barcha telefonlarda ishlaydi).
+3. "Nima yangi" matnini yozing. Kerak bo'lsa **Majburiy yangilanish**ni belgilang (eski versiya yangilanmaguncha ishlamaydi).
+4. **Yuklash va e'lon qilish**. Versiya raqami fayldan avtomatik o'qiladi; u hozirgisidan katta bo'lishi shart.
+
+Foydalanuvchilar ilovani ochganda "Yangi versiya" oynasini ko'radi → **Yangilash** → **O'rnatish**. Birinchi marta Android "Noma'lum ilovalarni o'rnatish" ruxsatini so'raydi. Yangi APK albatta **o'sha imzo kaliti** bilan imzolangan bo'lishi kerak.
+Fayl serverda: `/var/lib/tulpor/release/`.
+
+### Bepul foydalanish yo'q
+VPN faqat faol obunasi borlarga ishlaydi. Yangi foydalanuvchiga bepul kunlar berilmasligi uchun Admin panel → Sozlamalar → **Sinov muddati = 0**.
+
 ## 4. Ilova
+- Ilova ochilganda avval email bilan kirish so'raladi, keyin asosiy ekran ochiladi. Serverlar hisobga avtomatik beriladi (qo'lda kiritish yo'q).
 - Telefonda boshqa VPN yoqilgan bo'lsa, Tulpor ulanmaydi: Sozlamalar → VPN → boshqa ilova → "Doimiy VPN"ni o'chiring.
 - Muammo bo'lsa: Tulpor → Sozlamalar → **"Ilova haqida" ni 5 marta bosing** → Ulanish jurnali ochiladi → Ulashish.
 - **Imzo kaliti** (`tulpor-release.jks` va `keystore.properties`) faqat sizda saqlanadi. U yo'qolsa, ilovaning yangi versiyasini eski versiya ustidan o'rnatib bo'lmaydi.

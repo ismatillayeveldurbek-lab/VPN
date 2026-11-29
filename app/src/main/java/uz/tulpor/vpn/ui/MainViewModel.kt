@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -35,6 +36,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val account: StateFlow<uz.tulpor.vpn.data.Account?> =
         tapp.account.account.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val accountEnabled: Boolean get() = tapp.account.api.configured
+
+    /** False until the saved session has been read, so the sign-in screen never flashes. */
+    val accountLoaded: StateFlow<Boolean> =
+        tapp.account.account.map { true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val update: StateFlow<uz.tulpor.vpn.update.UpdateState> = tapp.updater.state
+    val updater get() = tapp.updater
+
+    /** Looks for a newer version; [manual] also reports "you're up to date". */
+    fun checkUpdate(manual: Boolean = false) = viewModelScope.launch {
+        if (!accountEnabled) return@launch
+        val found = tapp.updater.check()
+        if (manual && !found) say(R.string.update_latest)
+    }
+
+    fun downloadUpdate() = viewModelScope.launch { tapp.updater.download() }
 
     suspend fun requestLoginCode(email: String) = tapp.account.requestCode(email)
 
@@ -73,6 +90,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         override suspend fun userAction(id: Long, action: String, body: String) = acc.admin { adminUserAction(it, id, action, body) }
         override suspend fun settings() = acc.admin { adminSettings(it) }
         override suspend fun saveSettings(s: uz.tulpor.vpn.data.AdminSettings) = acc.admin { adminSaveSettings(it, s) }
+        override suspend fun release() = acc.admin { adminRelease(it) }
+        override suspend fun releaseMeta(notes: String, required: Boolean) = acc.admin { adminReleaseMeta(it, notes, required) }
+        override suspend fun uploadRelease(uri: android.net.Uri, notes: String, required: Boolean, onProgress: (Float) -> Unit): uz.tulpor.vpn.data.Release? {
+            val cr = getApplication<Application>().contentResolver
+            val size = cr.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+            if (size <= 0) throw uz.tulpor.vpn.data.AccountException("not_an_apk", 0)
+            val input = cr.openInputStream(uri) ?: throw uz.tulpor.vpn.data.AccountException("not_an_apk", 0)
+            return input.use { s -> acc.admin { adminUploadRelease(it, notes, required, size, s, onProgress) } }
+        }
     }
 
     suspend fun submitPayment(planId: String, jpeg: ByteArray) {
@@ -106,51 +132,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (status.value is VpnStatus.Connected) connect()
     }
 
-    fun addLinks(text: String, subscriptionUrl: String, onDone: (Boolean) -> Unit) = viewModelScope.launch {
-        var ok = false
-        if (text.isNotBlank()) {
-            val n = tapp.servers.addFromText(text)
-            if (n > 0) {
-                say(R.string.servers_added, n); ok = true
-            } else {
-                say(R.string.no_valid_links)
-            }
-        }
-        if (subscriptionUrl.isNotBlank()) {
-            tapp.settings.setSubscriptionUrl(subscriptionUrl.trim())
-            ok = refreshSubscriptionInternal(subscriptionUrl.trim()) || ok
-        }
-        if (ok) pingAll()
-        onDone(ok)
-    }
-
-    /** Imports what a QR code contained: vless:// link(s) or a subscription URL. */
-    fun importScanned(text: String, onDone: (Boolean) -> Unit) {
-        val t = text.trim()
-        if (t.contains("vless://", ignoreCase = true)) addLinks(t, "", onDone) else addLinks("", t, onDone)
-    }
-
-    fun refreshSubscription() = viewModelScope.launch {
-        val url = settings.value.subscriptionUrl
-        if (url.isNotBlank() && refreshSubscriptionInternal(url)) pingAll()
-    }
-
-    private suspend fun refreshSubscriptionInternal(url: String): Boolean = try {
-        val n = tapp.servers.refreshSubscription(url)
-        say(R.string.servers_added, n); true
-    } catch (_: Exception) {
-        say(R.string.subscription_failed); false
-    }
-
-    fun removeServer(id: String) = viewModelScope.launch {
-        tapp.servers.remove(id)
-        if (settings.value.selectedServerId == id) tapp.settings.setSelectedServer(AppSettings.AUTO_SERVER)
-    }
-
     fun pingAll() = viewModelScope.launch { Pinger.measureAll(servers.value) }
 
     fun setAutoConnect(v: Boolean) = viewModelScope.launch { tapp.settings.setAutoConnect(v) }
-    fun setBypassUz(v: Boolean) = viewModelScope.launch { tapp.settings.setBypassUz(v) }
     fun setSplitMode(v: SplitMode) = viewModelScope.launch { tapp.settings.setSplitMode(v) }
     fun setSplitApps(v: Set<String>) = viewModelScope.launch { tapp.settings.setSplitApps(v) }
 
@@ -163,6 +147,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Old versions let users add their own servers; servers now come only from the
+        // account, so a selection pointing at a removed server falls back to "fastest".
+        viewModelScope.launch {
+            val list = servers.first { true }
+            val sel = tapp.settings.settings.first().selectedServerId
+            if (sel != AppSettings.AUTO_SERVER && list.isNotEmpty() && list.none { it.id == sel }) {
+                tapp.settings.setSelectedServer(AppSettings.AUTO_SERVER)
+            }
+        }
         // Measure latency once on start so "fastest server" is ready.
         viewModelScope.launch {
             servers.first { it.isNotEmpty() }

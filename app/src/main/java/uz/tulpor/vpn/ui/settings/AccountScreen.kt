@@ -127,7 +127,7 @@ private fun AccountInfo(account: Account, onLogout: () -> Unit, onRenew: () -> U
 }
 
 @Composable
-private fun LoginFlow(onRequestCode: suspend (String) -> Unit, onVerify: suspend (String, String) -> Unit) {
+internal fun LoginFlow(onRequestCode: suspend (String) -> Unit, onVerify: suspend (String, String) -> Unit) {
     val scope = rememberCoroutineScope()
     var email by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }

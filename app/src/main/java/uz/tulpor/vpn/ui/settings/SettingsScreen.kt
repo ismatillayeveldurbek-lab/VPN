@@ -72,7 +72,7 @@ fun SettingsScreen(
     settings: AppSettings,
     onAutoConnect: (Boolean) -> Unit,
     onOpenApps: () -> Unit,
-    onRefreshSubscription: () -> Unit,
+    onCheckUpdate: () -> Unit = {},
     onOpenLog: () -> Unit = {},
     accountEnabled: Boolean = false,
     account: uz.tulpor.vpn.data.Account? = null,
@@ -126,10 +126,6 @@ fun SettingsScreen(
             SettingRow(n++, Icons.Rounded.Apps, stringResource(R.string.split_tunneling), stringResource(R.string.split_tunneling_sub),
                 onClick = onOpenApps) { Value(value) }
         }
-        if (settings.subscriptionUrl.isNotBlank()) item {
-            SettingRow(n++, Icons.Rounded.Sync, stringResource(R.string.subscription_refresh), settings.subscriptionUrl,
-                onClick = onRefreshSubscription) { Chevron() }
-        }
         item { Section(R.string.section_app, n++) }
         item {
             val tag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
@@ -140,6 +136,10 @@ fun SettingsScreen(
                 else -> stringResource(R.string.language_system)
             }
             SettingRow(n++, Icons.Rounded.Language, stringResource(R.string.language), null, onClick = { langDialog = true }) { Value(current) }
+        }
+        item {
+            SettingRow(n++, Icons.Rounded.Sync, stringResource(R.string.update_check), stringResource(R.string.update_check_sub),
+                onClick = onCheckUpdate) { Chevron() }
         }
         item {
             // Hidden: tapping "About" 5 times opens the connection log (for troubleshooting).

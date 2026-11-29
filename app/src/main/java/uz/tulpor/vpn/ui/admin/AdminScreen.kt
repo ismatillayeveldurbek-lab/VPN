@@ -97,6 +97,9 @@ interface AdminActions {
     suspend fun userAction(id: Long, action: String, body: String = "{}")
     suspend fun settings(): AdminSettings
     suspend fun saveSettings(s: AdminSettings): AdminSettings
+    suspend fun release(): uz.tulpor.vpn.data.Release?
+    suspend fun releaseMeta(notes: String, required: Boolean): uz.tulpor.vpn.data.Release?
+    suspend fun uploadRelease(uri: android.net.Uri, notes: String, required: Boolean, onProgress: (Float) -> Unit): uz.tulpor.vpn.data.Release?
 }
 
 /** In-app admin panel, shown only to the configured admin email. */
@@ -109,10 +112,13 @@ fun AdminScreen(actions: AdminActions, onBack: () -> Unit, initialTab: Int = 0) 
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
             Text(stringResource(R.string.admin_title), style = MaterialTheme.typography.titleLarge, maxLines = 1,
                 modifier = Modifier.weight(1f))
-            if (tab != 2) IconButton(onClick = { refresh++ }) { Icon(Icons.Rounded.Refresh, null, tint = TulporColors.Text2) }
+            if (tab < 2) IconButton(onClick = { refresh++ }) { Icon(Icons.Rounded.Refresh, null, tint = TulporColors.Text2) }
         }
         SegmentedControl(
-            options = listOf(stringResource(R.string.admin_tab_payments), stringResource(R.string.admin_tab_users), stringResource(R.string.admin_tab_settings)),
+            options = listOf(
+                stringResource(R.string.admin_tab_payments), stringResource(R.string.admin_tab_users),
+                stringResource(R.string.admin_tab_settings), stringResource(R.string.admin_tab_release),
+            ),
             selected = tab, onSelect = { tab = it },
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
         )
@@ -120,7 +126,8 @@ fun AdminScreen(actions: AdminActions, onBack: () -> Unit, initialTab: Int = 0) 
             when (t) {
                 0 -> PaymentsTab(actions, refresh)
                 1 -> UsersTab(actions, refresh)
-                else -> SettingsTab(actions)
+                2 -> SettingsTab(actions)
+                else -> ReleaseTab(actions)
             }
         }
     }
@@ -413,6 +420,115 @@ private fun SettingsTab(actions: AdminActions) {
 }
 
 // --- small pieces ------------------------------------------------------------------------
+
+// --- release ------------------------------------------------------------------------------
+
+@Composable
+private fun ReleaseTab(actions: AdminActions) {
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var loaded by remember { mutableStateOf(false) }
+    var current by remember { mutableStateOf<uz.tulpor.vpn.data.Release?>(null) }
+    var notes by remember { mutableStateOf("") }
+    var required by remember { mutableStateOf(false) }
+    var file by remember { mutableStateOf<android.net.Uri?>(null) }
+    var fileName by remember { mutableStateOf("") }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val errorTexts = mapOf(
+        "not_an_apk" to stringResource(R.string.admin_rel_err_apk),
+        "wrong_package" to stringResource(R.string.admin_rel_err_package),
+        "version_not_newer" to stringResource(R.string.admin_rel_err_version),
+        "no_release" to stringResource(R.string.admin_rel_none),
+    )
+    fun fail(e: Throwable) { message = ((e as? AccountException)?.code?.let { errorTexts[it] } ?: errorText(e)) to false }
+    fun fill(r: uz.tulpor.vpn.data.Release?) {
+        current = r; loaded = true
+        if (r != null) { notes = r.notes; required = r.required }
+    }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            file = uri
+            fileName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: uri.lastPathSegment.orEmpty()
+            message = null
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { actions.release() }.onSuccess(::fill).onFailure(::fail) }
+
+    if (!loaded) {
+        message?.let { Message(stringResource(R.string.admin_error, it.first)) } ?: Loading()
+        return
+    }
+    val publishedText = stringResource(R.string.admin_rel_published)
+    val savedText = stringResource(R.string.admin_saved)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(14.dp)) {
+            Text(stringResource(R.string.admin_rel_current), color = TulporColors.Text3, fontSize = 12.sp)
+            Text(
+                current?.let { "${it.versionName} (${it.versionCode}) · %.1f MB".format(it.size / 1048576f) }
+                    ?: stringResource(R.string.admin_rel_none),
+                fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+            )
+            Text(stringResource(R.string.admin_rel_this_app, uz.tulpor.vpn.BuildConfig.VERSION_NAME, uz.tulpor.vpn.BuildConfig.VERSION_CODE),
+                color = TulporColors.Text3, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        SmallButton(
+            if (file == null) stringResource(R.string.admin_rel_pick) else fileName,
+            modifier = Modifier.fillMaxWidth(),
+        ) { pick.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
+        Text(stringResource(R.string.admin_rel_hint), color = TulporColors.Text3, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            notes, { notes = it.take(2000) }, label = { Text(stringResource(R.string.admin_rel_notes)) },
+            minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = fieldColors(),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp).bouncyClickable(RoundedCornerShape(12.dp)) { required = !required },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.Checkbox(required, { required = it },
+                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = TulporColors.Gold, checkmarkColor = TulporColors.OnGold))
+            Text(stringResource(R.string.admin_rel_required), fontSize = 14.sp)
+        }
+        message?.let { (text, ok) ->
+            Text(text, color = if (ok) TulporColors.Green else TulporColors.Red, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+        }
+        val p = progress
+        if (p != null) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { p }, color = TulporColors.Gold, trackColor = Color.White.copy(alpha = .12f),
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+            )
+            Text("${(p * 100).toInt()}%", color = TulporColors.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        } else {
+            GoldButton(stringResource(R.string.admin_rel_publish), enabled = file != null) {
+                val uri = file ?: return@GoldButton
+                scope.launch {
+                    progress = 0f; message = null
+                    runCatching { actions.uploadRelease(uri, notes, required) { progress = it } }
+                        .onSuccess { r -> fill(r); file = null; fileName = ""; message = publishedText.format(r?.versionName.orEmpty()) to true }
+                        .onFailure(::fail)
+                    progress = null
+                }
+            }
+            if (current != null) {
+                Spacer(Modifier.height(8.dp))
+                SmallButton(stringResource(R.string.admin_rel_save_meta), modifier = Modifier.fillMaxWidth()) {
+                    scope.launch {
+                        runCatching { actions.releaseMeta(notes, required) }
+                            .onSuccess { fill(it); message = savedText to true }.onFailure(::fail)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(

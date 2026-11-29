@@ -136,7 +136,7 @@ class TulporVpnService : VpnService() {
      * phone's traffic, so the user gets a clear error instead of "Connected" with no internet.
      */
     private suspend fun pickServer(all: List<Server>, settings: AppSettings): Server {
-        val usable = all.filter { !it.premium || settings.isPremium }
+        val usable = all
         if (usable.isEmpty()) throw IllegalStateException(getString(R.string.error_no_server))
 
         val chosen = usable.firstOrNull { it.id == settings.selectedServerId }
@@ -319,7 +319,7 @@ class TulporVpnService : VpnService() {
         val settings = app.settings.current()
         notify(buildNotification(getString(R.string.status_server_not_responding), server))
         if (settings.selectedServerId != AppSettings.AUTO_SERVER) return
-        val others = app.servers.all().filter { it.id != server.id && (!it.premium || settings.isPremium) }
+        val others = app.servers.all().filter { it.id != server.id }
         if (others.isEmpty()) return
         Pinger.measureAll(others)
         if (others.any { (Pinger.results.value[it.id] ?: -1) >= 0 }) {

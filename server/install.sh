@@ -236,7 +236,7 @@ cmd_backend() {
 TULPOR_LISTEN=":$BACKEND_PORT"
 TULPOR_DATA="/var/lib/tulpor"
 TULPOR_ADMIN_PASSWORD="$(openssl rand -hex 12)"
-TULPOR_TRIAL_DAYS="${TRIAL_DAYS:-3}"
+TULPOR_TRIAL_DAYS="${TRIAL_DAYS:-0}"
 TULPOR_SERVER_ENV="$STATE"
 # Email for login codes (e.g. Brevo: smtp-relay.brevo.com, port 587).
 # Without TULPOR_SMTP_HOST codes are written to: journalctl -u tulpor-backend

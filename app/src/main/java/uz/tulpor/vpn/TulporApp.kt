@@ -15,6 +15,8 @@ class TulporApp : Application() {
         private set
     lateinit var account: uz.tulpor.vpn.data.AccountRepository
         private set
+    lateinit var updater: uz.tulpor.vpn.update.Updater
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -22,6 +24,7 @@ class TulporApp : Application() {
         settings = SettingsRepository(this)
         servers = ServerRepository(this)
         account = uz.tulpor.vpn.data.AccountRepository(this, servers)
+        updater = uz.tulpor.vpn.update.Updater(this, account.api)
         Tulpor.touch() // load the native engine early
         createChannels()
     }

@@ -86,6 +86,24 @@ data class AdminSettings(
 @Serializable
 data class AdminPlan(val days: Int, val price: Int)
 
+/** A version published by the admin for in-app updates. */
+@Serializable
+data class Release(
+    val versionCode: Int,
+    val versionName: String,
+    val notes: String = "",
+    val required: Boolean = false,
+    val size: Long = 0,
+    val sha256: String = "",
+    val uploadedAt: String = "",
+)
+
+@Serializable
+private data class LatestResponse(val available: Boolean = false, val release: Release? = null)
+
+@Serializable
+private data class ReleaseResponse(val release: Release? = null)
+
 @Serializable
 private data class PaymentResponse(val payment: Payment)
 
@@ -176,6 +194,94 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
     suspend fun adminSaveSettings(token: String, s: AdminSettings): AdminSettings =
         json.decodeFromString(request("PUT", "/admin/api/settings", json.encodeToString(s).toByteArray(), token))
 
+    /** The newest published version, or null when the admin has not uploaded one. */
+    suspend fun latestRelease(): Release? =
+        json.decodeFromString<LatestResponse>(request("GET", "/api/app/latest", null, null)).release
+
+    /**
+     * Streams the published APK into [target], reporting progress (0..1). Returns the
+     * file's SHA-256 in hex so the caller can compare it with [Release.sha256].
+     */
+    suspend fun downloadRelease(target: java.io.File, onProgress: (Float) -> Unit): String = withContext(Dispatchers.IO) {
+        val conn = open("/api/app/download", null)
+        try {
+            conn.readTimeout = 30_000
+            val status = conn.responseCode
+            if (status !in 200..299) throw AccountException("http_$status", status)
+            val total = conn.contentLengthLong
+            val md = MessageDigest.getInstance("SHA-256")
+            conn.inputStream.use { input ->
+                target.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    var lastReport = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n); md.update(buf, 0, n); done += n
+                        if (total > 0 && done - lastReport > 256 * 1024) { lastReport = done; onProgress(done.toFloat() / total) }
+                    }
+                    if (total > 0 && done != total) throw AccountException("download_incomplete", 0)
+                }
+            }
+            onProgress(1f)
+            md.digest().joinToString("") { "%02x".format(it) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun adminRelease(token: String): Release? =
+        json.decodeFromString<ReleaseResponse>(request("GET", "/admin/api/release", null, token)).release
+
+    suspend fun adminReleaseMeta(token: String, notes: String, required: Boolean): Release? {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("notes", kotlinx.serialization.json.JsonPrimitive(notes))
+            put("required", kotlinx.serialization.json.JsonPrimitive(required))
+        }.toString()
+        return json.decodeFromString<ReleaseResponse>(request("POST", "/admin/api/release/meta", body.toByteArray(), token)).release
+    }
+
+    /** Uploads an APK of [size] bytes read from [input]; the server reads its version. */
+    suspend fun adminUploadRelease(
+        token: String,
+        notes: String,
+        required: Boolean,
+        size: Long,
+        input: java.io.InputStream,
+        onProgress: (Float) -> Unit,
+    ): Release? = withContext(Dispatchers.IO) {
+        val q = "?notes=" + java.net.URLEncoder.encode(notes, "UTF-8") + "&required=" + (if (required) "1" else "0")
+        val conn = open("/admin/api/release$q", token)
+        try {
+            conn.requestMethod = "POST"
+            conn.readTimeout = 120_000
+            conn.setRequestProperty("Content-Type", "application/vnd.android.package-archive")
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(size)
+            conn.outputStream.use { out ->
+                val buf = ByteArray(64 * 1024)
+                var done = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n); done += n
+                    onProgress(if (size > 0) done.toFloat() / size else 0f)
+                }
+            }
+            val status = conn.responseCode
+            val bytes = (if (status in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
+            val text = bytes.toString(Charsets.UTF_8)
+            if (status !in 200..299) {
+                val code = runCatching { json.decodeFromString<ErrorResponse>(text).error }.getOrNull().orEmpty()
+                throw AccountException(code.ifBlank { "http_$status" }, status)
+            }
+            json.decodeFromString<ReleaseResponse>(text).release
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     suspend fun logout(token: String) {
         runCatching { request("POST", "/api/logout", "{}".toByteArray(), token) }
     }
@@ -198,17 +304,11 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
         contentType: String = "application/json",
     ): ByteArray =
         withContext(Dispatchers.IO) {
-            if (!configured) throw AccountException("not_configured", 0)
-            val conn = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpsURLConnection
+            val conn = open(path, token)
             try {
-                conn.sslSocketFactory = sslContext.socketFactory
-                // The pin above authenticates the server; it is reached by IP, so skip hostname checks.
-                conn.hostnameVerifier = javax.net.ssl.HostnameVerifier { host, _ -> host == URL(baseUrl).host }
                 conn.requestMethod = method
-                conn.connectTimeout = 10_000
                 conn.readTimeout = if (body != null && body.size > 64_000) 60_000 else 15_000
                 conn.setRequestProperty("Content-Type", contentType)
-                token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
                 if (body != null) {
                     conn.doOutput = true
                     // Streaming avoids buffering big receipts, but in streaming mode a 401 body
@@ -229,6 +329,18 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
                 conn.disconnect()
             }
         }
+
+    /** Opens a pinned connection to [path], with the session [token] if given. */
+    private fun open(path: String, token: String?): HttpsURLConnection {
+        if (!configured) throw AccountException("not_configured", 0)
+        val conn = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpsURLConnection
+        conn.sslSocketFactory = sslContext.socketFactory
+        // The pin above authenticates the server; it is reached by IP, so skip hostname checks.
+        conn.hostnameVerifier = javax.net.ssl.HostnameVerifier { host, _ -> host == URL(baseUrl).host }
+        conn.connectTimeout = 10_000
+        token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+        return conn
+    }
 
     private fun q(s: String) = kotlinx.serialization.json.JsonPrimitive(s).toString()
 
