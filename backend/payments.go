@@ -284,7 +284,7 @@ func (a *App) paymentRoutes(mux *http.ServeMux) {
 }
 
 func (a *App) handlePlans(w http.ResponseWriter, _ *http.Request) {
-	pc := a.cfg.Payment
+	pc := a.settings().payment()
 	writeJSON(w, 200, map[string]any{
 		"card": pc.Card, "holder": pc.Holder, "currency": pc.Currency, "plans": pc.Plans,
 		"enabled": pc.Card != "",
@@ -297,11 +297,12 @@ var receiptTypes = map[string]string{"image/jpeg": ".jpg", "image/png": ".png", 
 
 // handleCreatePayment stores a receipt photo (raw image body) for ?plan=<id>.
 func (a *App) handleCreatePayment(w http.ResponseWriter, r *http.Request, u User) {
-	if a.cfg.Payment.Card == "" {
+	pc := a.settings().payment()
+	if pc.Card == "" {
 		writeErr(w, 503, "payments_disabled")
 		return
 	}
-	plan, ok := a.cfg.Payment.plan(r.URL.Query().Get("plan"))
+	plan, ok := pc.plan(r.URL.Query().Get("plan"))
 	if !ok {
 		writeErr(w, 400, "unknown_plan")
 		return
@@ -360,11 +361,12 @@ func (a *App) notifyDecision(u User, p Payment) {
 }
 
 func (a *App) notifyAdmin(p Payment) {
-	if a.cfg.AdminEmail == "" {
+	to := a.settings().notifyEmail()
+	if to == "" {
 		return
 	}
-	body := fmt.Sprintf("Yangi to'lov cheki: %s, %d kun, %d %s.\r\nAdmin panelda tekshiring.\r\n", p.Email, p.Days, p.Amount, a.cfg.Payment.Currency)
-	if err := a.mailer.Send(a.cfg.AdminEmail, "Tulpor VPN: yangi to'lov", body); err != nil {
+	body := fmt.Sprintf("Yangi to'lov cheki: %s, %d kun, %d %s.\r\nAdmin panelda tekshiring.\r\n", p.Email, p.Days, p.Amount, a.settings().payment().Currency)
+	if err := a.mailer.Send(to, "Tulpor VPN: yangi to'lov", body); err != nil {
 		logf("notify admin: %v", err)
 	}
 }

@@ -68,6 +68,10 @@ func main() {
 
 	app := &App{cfg: cfg, store: store, xray: xr, mailer: mailer, server: server, now: time.Now, limit: newIPLimiter(10, time.Hour)}
 
+	if err := app.loadSettings(); err != nil {
+		log.Fatalf("settings: %v", err)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go xr.SyncLoop(ctx, store, time.Minute)

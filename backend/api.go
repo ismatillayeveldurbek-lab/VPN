@@ -24,6 +24,9 @@ type App struct {
 	server ServerInfo
 	now    func() time.Time
 	limit  *ipLimiter
+
+	live     *Live
+	liveOnce sync.Once
 }
 
 var emailRe = regexp.MustCompile(`^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$`)
@@ -37,6 +40,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]any{"ok": true}) })
 	a.adminRoutes(mux)
 	a.paymentRoutes(mux)
+	a.settingsRoutes(mux)
 	return securityHeaders(mux)
 }
 
@@ -90,7 +94,7 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	u, created, err := a.store.UpsertUser(in.Email, a.cfg.TrialDays, now)
+	u, created, err := a.store.UpsertUser(in.Email, a.settings().trial(), now)
 	if err != nil {
 		internal(w, err)
 		return

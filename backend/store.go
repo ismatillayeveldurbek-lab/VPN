@@ -66,6 +66,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 	if err := s.migratePayments(); err != nil {
 		return nil, err
 	}
+	if err := s.migrateSettings(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 

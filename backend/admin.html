@@ -7,6 +7,7 @@
 <style>
 :root{--bg:#0e0b2a;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.14);--t1:#f5f3ff;--t2:#b7b1e3;--t3:#8a84c0;--gold:#fbbf24;--amber:#f59e0b;--green:#22c55e;--red:#ef4444}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;min-height:100vh;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--t1);
   background:radial-gradient(60% 40% at 10% 0%,#7c3aedaa,transparent 70%),radial-gradient(50% 40% at 100% 30%,#4f46e588,transparent 70%),
   radial-gradient(50% 40% at 80% 100%,#f59e0b44,transparent 70%),linear-gradient(#1a1250,var(--bg));background-attachment:fixed}
@@ -42,6 +43,12 @@ button.danger{color:#fecaca;border-color:#ef444466}
 .thumb{width:96px;height:96px;border-radius:12px;object-fit:cover;background:#0006;cursor:zoom-in;border:1px solid var(--line)}
 .amount{font-size:18px;font-weight:700}
 .st-pending{background:#f59e0b22;color:#fcd34d}.st-approved{background:#22c55e22;color:#86efac}.st-rejected{background:#ef444422;color:#fca5a5}
+.form{padding:18px;display:grid;gap:14px;max-width:640px}
+.field label{display:block;color:var(--t2);font-size:13px;margin-bottom:6px}
+.field input{width:100%}
+.field small{display:block;color:var(--t3);font-size:12px;margin-top:4px}
+.plan{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:8px}
+.saved{color:#86efac;font-size:14px;align-self:center}
 #viewer{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:9;cursor:zoom-out}
 #viewer img{max-width:94vw;max-height:94vh;border-radius:12px}
 @media (max-width:640px){.pay{grid-template-columns:72px 1fr}.pay .actions{grid-column:1/-1}.thumb{width:72px;height:72px}}
@@ -58,6 +65,7 @@ button.danger{color:#fecaca;border-color:#ef444466}
   <div class="tabs">
     <button class="tab on" id="tabUsers">Foydalanuvchilar</button>
     <button class="tab" id="tabPays">To'lovlar<span class="badge" id="pendingBadge" hidden>0</span></button>
+    <button class="tab" id="tabSettings">Sozlamalar</button>
   </div>
 
   <div id="usersView">
@@ -86,6 +94,19 @@ button.danger{color:#fecaca;border-color:#ef444466}
       <button class="tab" data-st="">Hammasi</button>
     </div>
     <div id="payList" class="list"></div>
+  </div>
+</div>
+<div class="wrap" id="settingsView" hidden style="padding-top:0">
+  <div class="glass form">
+    <div class="field"><label>Karta raqami</label><input id="sCard" inputmode="numeric" placeholder="8600 1234 5678 9012" autocomplete="off">
+      <small>Foydalanuvchilar shu kartaga pul o'tkazadi. Bo'sh qoldirilsa, ilovada to'lov o'chadi.</small></div>
+    <div class="field"><label>Karta egasi</label><input id="sHolder" placeholder="ELDURBEK I." autocomplete="off"></div>
+    <div class="field"><label>Tariflar (kun va narx)</label><div id="sPlans"></div>
+      <button id="addPlan">+ Tarif qo'shish</button><small>30 kun = 1 oy, 365 kun = 12 oy. Ko'pi bilan 6 ta tarif.</small></div>
+    <div class="field"><label>Sinov muddati (kun)</label><input id="sTrial" type="number" min="0" max="365">
+      <small>Yangi ro'yxatdan o'tgan foydalanuvchiga beriladigan bepul kunlar. 0 = sinovsiz.</small></div>
+    <div class="field"><label>Yangi cheklar haqida xabar emaili</label><input id="sEmail" type="email" placeholder="siz@gmail.com" autocomplete="off"></div>
+    <div style="display:flex;gap:12px"><button class="gold" id="saveSettings">Saqlash</button><span class="saved" id="savedMark" hidden>✓ Saqlandi</span></div>
   </div>
 </div>
 <div id="viewer"><img alt="Chek"></div>
@@ -179,11 +200,39 @@ document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-st]').forEach(x=>x.classList.toggle('on', x===b)); payStatus=b.dataset.st; loadPays(); });
 $('viewer').onclick = ()=>{ $('viewer').style.display='none'; };
 function show(tab){
-  $('usersView').hidden = tab!=='users'; $('paysView').hidden = tab!=='pays';
+  $('usersView').hidden = tab!=='users'; $('paysView').hidden = tab!=='pays'; $('settingsView').hidden = tab!=='settings';
   $('tabUsers').classList.toggle('on', tab==='users'); $('tabPays').classList.toggle('on', tab==='pays');
+  $('tabSettings').classList.toggle('on', tab==='settings');
   if(tab==='pays') loadPays();
+  if(tab==='settings') loadSettings();
 }
-$('tabUsers').onclick=()=>show('users'); $('tabPays').onclick=()=>show('pays');
+$('tabUsers').onclick=()=>show('users'); $('tabPays').onclick=()=>show('pays'); $('tabSettings').onclick=()=>show('settings');
+
+// --- settings ---------------------------------------------------------------
+const settingErrors = {invalid_card:'Karta raqami noto\'g\'ri (12–19 ta raqam)', invalid_holder:'Karta egasi juda uzun',
+  invalid_plans:'Tariflar noto\'g\'ri: kun va narx musbat, kunlar takrorlanmasin (1–6 ta)', invalid_trial:'Sinov muddati 0–365 kun', invalid_email:'Email noto\'g\'ri'};
+function planRow(days, price){
+  const r = el('div','plan');
+  const d = document.createElement('input'); d.type='number'; d.min=1; d.placeholder='Kun'; d.value=days??'';
+  const p = document.createElement('input'); p.type='number'; p.min=1; p.placeholder='Narx (so\'m)'; p.value=price??'';
+  r.append(d, p, btn('✕','danger',()=>r.remove())); return r;
+}
+async function loadSettings(){
+  try{
+    const st = await api('/admin/api/settings');
+    $('sCard').value=st.card; $('sHolder').value=st.holder; $('sTrial').value=st.trialDays; $('sEmail').value=st.adminEmail;
+    $('sPlans').replaceChildren(...st.plans.map(p=>planRow(p.days,p.price)));
+  }catch(e){ toast('Xato: '+e.message); }
+}
+$('addPlan').onclick=()=>{ if($('sPlans').children.length<6) $('sPlans').append(planRow()); };
+$('saveSettings').onclick=async()=>{
+  const plans=[...$('sPlans').children].map(r=>{ const [d,p]=r.querySelectorAll('input'); return {days:+d.value, price:+p.value}; });
+  try{
+    await api('/admin/api/settings',{method:'PUT',body:JSON.stringify({card:$('sCard').value, holder:$('sHolder').value,
+      plans, trialDays:+$('sTrial').value, adminEmail:$('sEmail').value})});
+    $('savedMark').hidden=false; setTimeout(()=>$('savedMark').hidden=true,2500); loadSettings();
+  }catch(e){ toast(settingErrors[e.message] || ('Xato: '+e.message)); }
+};
 setInterval(()=>{ api('/admin/api/payments?status=pending').then(d=>{ const b=$('pendingBadge'); b.textContent=d.pending; b.hidden=!d.pending; if(!$('paysView').hidden && payStatus==='pending') renderPays(d); }).catch(()=>{}); }, 30000);
 loadPays();
 
