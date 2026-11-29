@@ -34,6 +34,17 @@ button.danger{color:#fecaca;border-color:#ef444466}
 .actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .note{color:var(--t2);font-size:13px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
 .empty{padding:30px;text-align:center;color:var(--t3)}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{padding:10px 18px;border-radius:99px}
+.tab.on{background:linear-gradient(135deg,#fde68a,var(--amber));color:#2a1a00;border:0;font-weight:600}
+.badge{display:inline-block;min-width:20px;padding:1px 7px;margin-left:6px;border-radius:99px;background:var(--red);color:#fff;font-size:12px;font-weight:700}
+.pay{display:grid;grid-template-columns:96px 1fr auto;gap:14px;padding:14px 16px;align-items:center}
+.thumb{width:96px;height:96px;border-radius:12px;object-fit:cover;background:#0006;cursor:zoom-in;border:1px solid var(--line)}
+.amount{font-size:18px;font-weight:700}
+.st-pending{background:#f59e0b22;color:#fcd34d}.st-approved{background:#22c55e22;color:#86efac}.st-rejected{background:#ef444422;color:#fca5a5}
+#viewer{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:9;cursor:zoom-out}
+#viewer img{max-width:94vw;max-height:94vh;border-radius:12px}
+@media (max-width:640px){.pay{grid-template-columns:72px 1fr}.pay .actions{grid-column:1/-1}.thumb{width:72px;height:72px}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:#1d1750;border:1px solid var(--line);opacity:0;transition:.25s;pointer-events:none}
 #toast.show{opacity:1}
 @media (max-width:640px){.row{grid-template-columns:1fr}.actions{justify-content:flex-start}}
@@ -44,6 +55,12 @@ button.danger{color:#fecaca;border-color:#ef444466}
   <h1>Tulpor <span>Admin</span></h1>
   <p class="sub">Foydalanuvchilar va obunalar</p>
 
+  <div class="tabs">
+    <button class="tab on" id="tabUsers">Foydalanuvchilar</button>
+    <button class="tab" id="tabPays">To'lovlar<span class="badge" id="pendingBadge" hidden>0</span></button>
+  </div>
+
+  <div id="usersView">
   <div class="stats">
     <div class="glass stat"><b id="sTotal">–</b><small>Jami foydalanuvchi</small></div>
     <div class="glass stat"><b id="sActive">–</b><small>Faol obuna</small></div>
@@ -59,7 +76,19 @@ button.danger{color:#fecaca;border-color:#ef444466}
   </div>
 
   <div id="list" class="list"></div>
+  </div>
+
+  <div id="paysView" hidden>
+    <div class="glass bar">
+      <button class="tab on" data-st="pending">Kutilmoqda</button>
+      <button class="tab" data-st="approved">Tasdiqlangan</button>
+      <button class="tab" data-st="rejected">Rad etilgan</button>
+      <button class="tab" data-st="">Hammasi</button>
+    </div>
+    <div id="payList" class="list"></div>
+  </div>
 </div>
+<div id="viewer"><img alt="Chek"></div>
 <div id="toast"></div>
 
 <script>
@@ -113,6 +142,50 @@ function render(data){
     list.append(row);
   }
 }
+
+// --- payments ---------------------------------------------------------------
+const money = n => n.toLocaleString('ru-RU').replace(/,/g,' ');
+let payStatus = 'pending';
+const stName = {pending:'Kutilmoqda', approved:'Tasdiqlangan', rejected:'Rad etilgan'};
+
+function renderPays(data){
+  const list = $('payList'); list.replaceChildren();
+  const b = $('pendingBadge'); b.textContent = data.pending; b.hidden = !data.pending;
+  if(!data.payments.length){ list.append(el('div','glass empty','To\'lov yo\'q')); return; }
+  for(const p of data.payments){
+    const row = el('div','glass pay');
+    const img = el('img','thumb'); img.loading='lazy'; img.alt='Chek'; img.src='/admin/api/payments/'+p.id+'/receipt';
+    img.onclick = ()=>{ $('viewer').querySelector('img').src = img.src; $('viewer').style.display='flex'; };
+    const mid = el('div');
+    mid.append(el('div','amount', money(p.amount)+' so\'m · '+p.days+' kun'), el('div','email', p.email));
+    const meta = el('div','meta');
+    meta.append(el('span','pill st-'+p.status, stName[p.status]||p.status), document.createTextNode(fmt(p.createdAt)));
+    mid.append(meta);
+    if(p.note) mid.append(el('div','note','Izoh: '+p.note));
+    const a = el('div','actions');
+    if(p.status==='pending'){
+      const post=(act,body)=>api('/admin/api/payments/'+p.id+'/'+act,{method:'POST',body:JSON.stringify(body)});
+      a.append(
+        btn('Tasdiqlash (+'+p.days+' kun)','gold',()=>{ if(confirm(p.email+' uchun '+p.days+' kun qo\'shilsinmi?')) actPay(()=>post('approve',{}),'Tasdiqlandi'); }),
+        btn('Rad etish','danger',()=>{ const n=prompt('Rad etish sababi (foydalanuvchiga ko\'rinadi):','Chek tasdiqlanmadi'); if(n!==null) actPay(()=>post('reject',{note:n}),'Rad etildi'); }),
+      );
+    }
+    row.append(img, mid, a); list.append(row);
+  }
+}
+async function loadPays(){ try{ renderPays(await api('/admin/api/payments?status='+payStatus)); }catch(e){ toast('Xato: '+e.message); } }
+async function actPay(fn, ok){ try{ await fn(); toast(ok); loadPays(); load(); }catch(e){ toast('Xato: '+e.message); } }
+document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-st]').forEach(x=>x.classList.toggle('on', x===b)); payStatus=b.dataset.st; loadPays(); });
+$('viewer').onclick = ()=>{ $('viewer').style.display='none'; };
+function show(tab){
+  $('usersView').hidden = tab!=='users'; $('paysView').hidden = tab!=='pays';
+  $('tabUsers').classList.toggle('on', tab==='users'); $('tabPays').classList.toggle('on', tab==='pays');
+  if(tab==='pays') loadPays();
+}
+$('tabUsers').onclick=()=>show('users'); $('tabPays').onclick=()=>show('pays');
+setInterval(()=>{ api('/admin/api/payments?status=pending').then(d=>{ const b=$('pendingBadge'); b.textContent=d.pending; b.hidden=!d.pending; if(!$('paysView').hidden && payStatus==='pending') renderPays(d); }).catch(()=>{}); }, 30000);
+loadPays();
 
 let timer;
 async function load(){ try{ render(await api('/admin/api/users?q='+encodeURIComponent($('q').value))); }catch(e){ toast('Xato: '+e.message); } }

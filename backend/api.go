@@ -36,6 +36,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/logout", a.handleLogout)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]any{"ok": true}) })
 	a.adminRoutes(mux)
+	a.paymentRoutes(mux)
 	return securityHeaders(mux)
 }
 
@@ -262,4 +263,3 @@ func (l *ipLimiter) allow(ip string, now time.Time) bool {
 	l.hits[ip] = append(recent, now)
 	return true
 }
-

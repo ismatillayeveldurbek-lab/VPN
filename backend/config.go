@@ -20,6 +20,8 @@ type Config struct {
 	ServerEnv     string        // tulpor.env written by server/install.sh
 	SMTP          SMTPConfig    // email for login codes; empty Host = print codes to the log
 	CodeTTL       time.Duration // login code lifetime
+	AdminEmail    string        // optional: notified about new payment receipts
+	Payment       PaymentConfig
 }
 
 type SMTPConfig struct {
@@ -43,6 +45,17 @@ func loadConfig() (Config, error) {
 			From: os.Getenv("TULPOR_SMTP_FROM"),
 		},
 	}
+	c.AdminEmail = os.Getenv("TULPOR_ADMIN_EMAIL")
+	c.Payment = PaymentConfig{
+		Card:     strings.TrimSpace(os.Getenv("TULPOR_PAY_CARD")),
+		Holder:   strings.TrimSpace(os.Getenv("TULPOR_PAY_HOLDER")),
+		Currency: env("TULPOR_PAY_CURRENCY", "so'm"),
+	}
+	plans, err := parsePlans(env("TULPOR_PLANS", "30:25000,365:180000"))
+	if err != nil {
+		return c, fmt.Errorf("TULPOR_PLANS: %w", err)
+	}
+	c.Payment.Plans = plans
 	days, err := strconv.Atoi(env("TULPOR_TRIAL_DAYS", "3"))
 	if err != nil || days < 0 {
 		return c, fmt.Errorf("TULPOR_TRIAL_DAYS must be a non-negative number")

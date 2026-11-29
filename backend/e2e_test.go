@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	xcore "github.com/xtls/xray-core/core"
 	xnet "github.com/xtls/xray-core/common/net"
+	xcore "github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all"
 )
@@ -29,6 +29,23 @@ import (
 type captureMailer struct {
 	mu    sync.Mutex
 	codes map[string]string
+	sent  []string // "to|subject|body"
+}
+
+func (m *captureMailer) Send(to, subject, body string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sent = append(m.sent, to+"|"+subject+"|"+body)
+	return nil
+}
+
+func (m *captureMailer) last() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.sent) == 0 {
+		return ""
+	}
+	return m.sent[len(m.sent)-1]
 }
 
 func (m *captureMailer) SendCode(to, code string) error {

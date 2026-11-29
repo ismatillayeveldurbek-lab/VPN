@@ -12,7 +12,10 @@ import (
 
 type Mailer interface {
 	SendCode(to, code string) error
+	Send(to, subject, body string) error
 }
+
+func logf(format string, args ...any) { log.Printf(format, args...) }
 
 // logMailer prints codes to the log. Used when no SMTP server is configured (testing).
 type logMailer struct{}
@@ -22,11 +25,20 @@ func (logMailer) SendCode(to, code string) error {
 	return nil
 }
 
+func (logMailer) Send(to, subject, _ string) error {
+	log.Printf("EMAIL to %s: %s (SMTP not configured)", to, subject)
+	return nil
+}
+
 type smtpMailer struct{ c SMTPConfig }
 
 func (m smtpMailer) SendCode(to, code string) error {
 	subject := "Tulpor VPN: kirish kodi / код входа"
 	body := fmt.Sprintf("Tulpor VPN\r\n\r\nKirish kodingiz: %s\r\nВаш код входа: %s\r\n\r\nKod 10 daqiqa amal qiladi. / Код действует 10 минут.\r\n", code, code)
+	return m.Send(to, subject, body)
+}
+
+func (m smtpMailer) Send(to, subject, body string) error {
 	msg := strings.Join([]string{
 		"From: Tulpor VPN <" + m.c.From + ">",
 		"To: " + to,

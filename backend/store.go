@@ -62,7 +62,11 @@ CREATE TABLE IF NOT EXISTS sessions (
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	s := &Store{db: db}
+	if err := s.migratePayments(); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -215,8 +219,8 @@ func (s *Store) SaveCode(email, code string, ttl, minGap time.Duration, now time
 }
 
 var (
-	errTooSoon     = errors.New("code requested too recently")
-	errBadCode     = errors.New("invalid or expired code")
+	errTooSoon      = errors.New("code requested too recently")
+	errBadCode      = errors.New("invalid or expired code")
 	errTooManyTries = errors.New("too many attempts")
 )
 
