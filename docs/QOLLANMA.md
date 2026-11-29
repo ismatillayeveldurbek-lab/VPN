@@ -50,6 +50,8 @@ Brauzer ogohlantirsa: **Advanced → Proceed**, yoki sahifada `thisisunsafe` deb
    Saqlash: Ctrl+O, Enter. Chiqish: Ctrl+X. Keyin: `systemctl restart tulpor-backend`.
 4. Kod kelmasa: `journalctl -u tulpor-backend -n 20 --no-pager | grep -i "send code"`. Agar `timeout` chiqsa, portni `2525` qilib ko'ring.
 5. Brevo bepul tarifi: kuniga 300 ta xat.
+6. **SMTP kaliti muddati:** 1 yil (keyingi muddat: 29.11.2027), yoki 90 kun ishlatilmasa bekor bo'ladi. Kodlar kelmay qolsa, Brevo → SMTP & API → yangi kalit yarating, `TULPOR_SMTP_PASS` ga yozing va backend'ni qayta ishga tushiring.
+7. Jo'natuvchi: `Tulpor VPN <tulporvpn@gmail.com>`. Gmail manzil Brevo'da "freemail" deb ogohlantiriladi: xatlar spamga tushishi mumkin. Ishonchli yetkazish uchun o'z domeningizni olib, Brevo'da tasdiqlang (Senders, domains → Domains).
 
 ## 4. Ilova
 - Telefonda boshqa VPN yoqilgan bo'lsa, Tulpor ulanmaydi: Sozlamalar → VPN → boshqa ilova → "Doimiy VPN"ni o'chiring.
