@@ -206,14 +206,26 @@ BACKEND_PORT="${BACKEND_PORT:-8443}"
 
 cmd_backend() {
   need_root; load_state
-  local arch url
+  local arch
   case "$(uname -m)" in
     x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;;
     *) red "Qo'llab-quvvatlanmaydigan protsessor: $(uname -m)"; exit 1 ;;
   esac
-  url="${BACKEND_URL:-https://github.com/ismatillayeveldurbek-lab/VPN/releases/latest/download/tulpor-backend-linux-$arch}"
-  gold "Backend yuklanmoqda..."
-  curl -fsSL "$url" -o "$BACKEND_BIN.tmp" && chmod 755 "$BACKEND_BIN.tmp" && mv "$BACKEND_BIN.tmp" "$BACKEND_BIN"
+  # Servers set up before the Xray API was added: regenerate the config with the same
+  # keys and users (existing links keep working) so the backend can manage users.
+  if ! grep -q '"HandlerService"' "$CONF_DIR/config.json"; then
+    gold "Xray sozlamasi yangilanmoqda (API yoqilmoqda)..."
+    write_config
+    "$XRAY" run -test -c "$CONF_DIR/config.json" >/dev/null || { red "Konfiguratsiya xato"; exit 1; }
+    [ "$DRY_RUN" = 1 ] || restart_xray
+  fi
+
+  if [ -n "${BACKEND_URL:-}" ]; then
+    gold "Backend yuklanmoqda..."
+    curl -fsSL "$BACKEND_URL" -o "$BACKEND_BIN.tmp" && chmod 755 "$BACKEND_BIN.tmp" && mv "$BACKEND_BIN.tmp" "$BACKEND_BIN"
+  else
+    build_backend "$arch"
+  fi
 
   mkdir -p /etc/tulpor /var/lib/tulpor
   chmod 700 /etc/tulpor /var/lib/tulpor
@@ -278,6 +290,32 @@ UNIT
   echo
   echo "  Brauzer sertifikat haqida ogohlantiradi — bu normal (o'z sertifikatimiz)."
   echo "  \"Advanced / Дополнительно\" → \"Proceed / Перейти\" ni bosing."
+}
+
+# Builds the backend on this server from the repository's source with the official Go
+# toolchain, so the server runs exactly the code in the repo. Takes a few minutes.
+REPO_TARBALL="${REPO_TARBALL:-https://codeload.github.com/ismatillayeveldurbek-lab/VPN/tar.gz/refs/heads/${BRANCH:-feature/android-app}}"
+build_backend() {
+  local arch="$1" work gobin ver
+  work="$(mktemp -d)"
+  if command -v go >/dev/null && go version | grep -Eq 'go1\.(2[4-9]|[3-9][0-9])'; then
+    gobin="$(command -v go)"
+  else
+    gold "Go kompilyatori yuklanmoqda..."
+    ver="$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -1)"
+    curl -fsSL "https://go.dev/dl/${ver}.linux-${arch}.tar.gz" | tar -xz -C "$work"
+    gobin="$work/go/bin/go"
+  fi
+  gold "Manba kod yuklanmoqda..."
+  mkdir -p "$work/src"
+  curl -fsSL "$REPO_TARBALL" | tar -xz -C "$work/src" --strip-components=1
+  gold "Backend yig'ilmoqda (1-3 daqiqa)..."
+  (cd "$work/src/backend" && CGO_ENABLED=0 GOTOOLCHAIN=auto GOPATH="$work/gopath" GOCACHE="$work/cache" \
+    "$gobin" build -trimpath -ldflags="-s -w" -o "$BACKEND_BIN.tmp" .)
+  chmod 755 "$BACKEND_BIN.tmp" && mv "$BACKEND_BIN.tmp" "$BACKEND_BIN"
+  # Go module cache files are read-only; make them deletable before cleaning up.
+  chmod -R u+w "$work" 2>/dev/null || true
+  rm -rf -- "$work"
 }
 
 open_port() {
