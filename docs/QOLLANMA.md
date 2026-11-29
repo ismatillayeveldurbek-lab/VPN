@@ -36,6 +36,21 @@ ssh root@SERVER_IP
 Admin panel: `https://SERVER_IP:8443/admin`, login `admin`.
 Brauzer ogohlantirsa: **Advanced → Proceed**, yoki sahifada `thisisunsafe` deb yozing.
 
+### Email (Brevo) orqali kirish kodlari
+1. brevo.com: Settings → Senders → jo'natuvchi emailni tasdiqlash.
+2. Settings → SMTP & API → SMTP: Login va yangi SMTP kalit (kalit bir marta ko'rsatiladi).
+3. Serverda `nano /etc/tulpor/backend.env`:
+   ```
+   TULPOR_SMTP_HOST="smtp-relay.brevo.com"
+   TULPOR_SMTP_PORT="587"
+   TULPOR_SMTP_USER="<Brevo login>"
+   TULPOR_SMTP_PASS="<SMTP kalit>"
+   TULPOR_SMTP_FROM="<tasdiqlangan email>"
+   ```
+   Saqlash: Ctrl+O, Enter. Chiqish: Ctrl+X. Keyin: `systemctl restart tulpor-backend`.
+4. Kod kelmasa: `journalctl -u tulpor-backend -n 20 --no-pager | grep -i "send code"`. Agar `timeout` chiqsa, portni `2525` qilib ko'ring.
+5. Brevo bepul tarifi: kuniga 300 ta xat.
+
 ## 4. Ilova
 - Telefonda boshqa VPN yoqilgan bo'lsa, Tulpor ulanmaydi: Sozlamalar → VPN → boshqa ilova → "Doimiy VPN"ni o'chiring.
 - Muammo bo'lsa: Tulpor → Sozlamalar → Ulanish jurnali → Ulashish.
