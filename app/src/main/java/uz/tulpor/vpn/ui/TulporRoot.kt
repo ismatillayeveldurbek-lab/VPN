@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -88,7 +90,11 @@ fun TulporRoot(
     val snackbar = remember { SnackbarHostState() }
     var showAdd by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        vm.messages.collect {
+            snackbar.showSnackbar(it, duration = if (it.length > 60) SnackbarDuration.Long else SnackbarDuration.Short)
+        }
+    }
     LaunchedEffect(pendingImport) { if (pendingImport != null) showAdd = true }
 
     val glow = when {
@@ -213,7 +219,7 @@ fun TulporRoot(
                     modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                 )
             } }
-            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).navigationBarsPadding())
+            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
     }
 

@@ -135,4 +135,6 @@
     <string name="login_err_blocked">Account is blocked</string>
     <string name="login_err_send">Could not send email, try again later</string>
     <string name="login_err_network">Could not reach the server. Check your internet.</string>
+    <string name="vpn_other_active">Another VPN is on. Turn it off: Settings → VPN → the other app → disable \"Always-on VPN\".</string>
+    <string name="vpn_permission_denied">VPN permission was not granted. Tap again and choose \"OK\" in the request.</string>
 </resources>

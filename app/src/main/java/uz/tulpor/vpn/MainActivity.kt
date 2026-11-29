@@ -27,7 +27,20 @@ class MainActivity : AppCompatActivity() {
     private var pendingImport by mutableStateOf<String?>(null)
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (VpnService.prepare(this) == null) vm.connect()
+        if (VpnService.prepare(this) == null) {
+            vm.connect()
+        } else {
+            // Denied, or the system refused silently because another app is the always-on VPN.
+            vm.showMessage(getString(if (otherVpnActive()) R.string.vpn_other_active else R.string.vpn_permission_denied))
+        }
+    }
+
+    /** True when some VPN (not ours, since we are not connected) is currently running. */
+    private fun otherVpnActive(): Boolean {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        return cm.allNetworks.any {
+            cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+        }
     }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 

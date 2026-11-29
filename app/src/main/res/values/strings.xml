@@ -136,4 +136,6 @@
     <string name="login_err_blocked">Hisob bloklangan</string>
     <string name="login_err_send">Email yuborib bo\'lmadi, keyinroq urinib ko\'ring</string>
     <string name="login_err_network">Serverga ulanib bo\'lmadi. Internetni tekshiring.</string>
+    <string name="vpn_other_active">Telefonda boshqa VPN yoqilgan. Uni o\'chiring: Sozlamalar → VPN → boshqa ilova → \"Doimiy VPN\"ni o\'chiring.</string>
+    <string name="vpn_permission_denied">VPN ruxsati berilmadi. Qayta bosing va so\'rovda \"OK\"ni tanlang.</string>
 </resources>

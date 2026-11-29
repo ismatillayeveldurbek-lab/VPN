@@ -135,4 +135,6 @@
     <string name="login_err_blocked">Аккаунт заблокирован</string>
     <string name="login_err_send">Не удалось отправить email, попробуйте позже</string>
     <string name="login_err_network">Не удалось подключиться к серверу. Проверьте интернет.</string>
+    <string name="vpn_other_active">На телефоне включён другой VPN. Отключите его: Настройки → VPN → другое приложение → выключите «Постоянная VPN».</string>
+    <string name="vpn_permission_denied">Разрешение VPN не выдано. Нажмите ещё раз и выберите «OK» в запросе.</string>
 </resources>

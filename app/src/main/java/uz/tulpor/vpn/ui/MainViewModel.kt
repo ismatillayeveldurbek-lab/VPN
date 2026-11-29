@@ -51,6 +51,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages
 
+    fun showMessage(text: String) {
+        _messages.tryEmit(text)
+    }
+
     private fun say(resId: Int, vararg args: Any) {
         _messages.tryEmit(getApplication<Application>().getString(resId, *args))
     }
