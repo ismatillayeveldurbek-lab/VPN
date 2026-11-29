@@ -74,6 +74,7 @@ import uz.tulpor.vpn.ui.components.GoldBrush
 import uz.tulpor.vpn.ui.components.PingBars
 import uz.tulpor.vpn.ui.components.SegmentedControl
 import uz.tulpor.vpn.ui.components.appear
+import uz.tulpor.vpn.ui.components.rememberEntranceWindow
 import uz.tulpor.vpn.ui.components.bouncyClickable
 import uz.tulpor.vpn.ui.components.glass
 import uz.tulpor.vpn.ui.theme.TulporColors
@@ -96,6 +97,7 @@ fun ServersScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf(Tab.ALL) }
     var toDelete by remember { mutableStateOf<Server?>(null) }
+    val entering = rememberEntranceWindow()
 
     val filtered = servers.filter { s ->
         val q = query.trim().lowercase()
@@ -172,7 +174,7 @@ fun ServersScreen(
                 Row(
                     Modifier
                         .animateItem()
-                        .appear(0)
+                        .appear(0, entering())
                         .fillMaxWidth()
                         .bouncyClickable(RoundedCornerShape(16.dp)) { onSelect(AppSettings.AUTO_SERVER) }
                         .glass(RoundedCornerShape(16.dp), selected = selectedId == AppSettings.AUTO_SERVER)
@@ -189,11 +191,11 @@ fun ServersScreen(
                 }
             }
             var idx = 1
-            section(R.string.section_my, mine, idx, selectedId, pings, isPremium, onSelect, onPremium) { toDelete = it }
+            section(R.string.section_my, mine, idx, entering, selectedId, pings, isPremium, onSelect, onPremium) { toDelete = it }
             idx += mine.size + 1
-            section(R.string.section_free, free, idx, selectedId, pings, isPremium, onSelect, onPremium, null)
+            section(R.string.section_free, free, idx, entering, selectedId, pings, isPremium, onSelect, onPremium, null)
             idx += free.size + 1
-            section(R.string.section_premium, premium, idx, selectedId, pings, isPremium, onSelect, onPremium, null)
+            section(R.string.section_premium, premium, idx, entering, selectedId, pings, isPremium, onSelect, onPremium, null)
         }
     }
 
@@ -217,6 +219,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     title: Int,
     list: List<Server>,
     startIndex: Int,
+    entering: () -> Boolean,
     selectedId: String,
     pings: Map<String, Long>,
     isPremium: Boolean,
@@ -229,12 +232,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
         Text(
             stringResource(title).uppercase(), style = MaterialTheme.typography.labelMedium,
             color = TulporColors.Text3, maxLines = 1,
-            modifier = Modifier.animateItem().appear(startIndex).padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+            modifier = Modifier.animateItem().appear(startIndex, entering()).padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
         )
     }
     itemsIndexed(list, key = { _, it -> it.id }) { i, s ->
         ServerRow(
-            Modifier.animateItem().appear(startIndex + 1 + i),
+            Modifier.animateItem().appear(startIndex + 1 + i, entering()),
             s, selectedId == s.id, pings[s.id], locked = s.premium && !isPremium,
             onClick = { if (s.premium && !isPremium) onPremium() else onSelect(s.id) },
             onLongClick = onLongPress?.let { { it(s) } },

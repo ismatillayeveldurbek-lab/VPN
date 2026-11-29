@@ -105,7 +105,7 @@ class ScreenshotTest {
 
     @Test fun settings() = shot("settings") {
         Frame(Glow.Cool, Routes.SETTINGS) {
-            SettingsScreen(AppSettings(autoConnect = false), {}, {}, {}, {})
+            SettingsScreen(AppSettings(autoConnect = false), {}, {}, {})
         }
     }
 
@@ -134,7 +134,7 @@ class ScreenshotTest {
     @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
     @Test fun small_settings() = shot("small_settings") {
         Frame(Glow.Cool, Routes.SETTINGS) {
-            SettingsScreen(AppSettings(splitMode = SplitMode.EXCEPT_SELECTED, splitApps = setOf("a", "b", "c")), {}, {}, {}, {})
+            SettingsScreen(AppSettings(splitMode = SplitMode.EXCEPT_SELECTED, splitApps = setOf("a", "b", "c")), {}, {}, {})
         }
     }
 

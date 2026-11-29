@@ -2,6 +2,7 @@ package uz.tulpor.vpn.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -111,10 +112,10 @@ fun TulporRoot(
             NavHost(
                 nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
                 // Tabs: soft fade with a slight zoom. Pushed screens override this below.
-                enterTransition = { fadeIn(tween(280, delayMillis = 60)) + scaleIn(tween(320), initialScale = 0.97f) },
-                exitTransition = { fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f) },
-                popEnterTransition = { fadeIn(tween(280, delayMillis = 60)) + scaleIn(tween(320), initialScale = 1.02f) },
-                popExitTransition = { fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 0.97f) },
+                enterTransition = { fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.985f) },
+                exitTransition = { fadeOut(tween(120)) + scaleOut(tween(160), targetScale = 1.01f) },
+                popEnterTransition = { fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 1.01f) },
+                popExitTransition = { fadeOut(tween(120)) + scaleOut(tween(160), targetScale = 0.985f) },
             ) {
                 composable(Routes.HOME) {
                     val shown = vm.displayServer()
@@ -137,7 +138,7 @@ fun TulporRoot(
                 }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
-                        settings = settings, onAutoConnect = vm::setAutoConnect, onBypassUz = vm::setBypassUz,
+                        settings = settings, onAutoConnect = vm::setAutoConnect,
                         onOpenApps = { nav.navigate(Routes.APPS) }, onRefreshSubscription = vm::refreshSubscription,
                         onOpenLog = { nav.navigate(Routes.LOG) },
                         accountEnabled = vm.accountEnabled,
@@ -148,9 +149,9 @@ fun TulporRoot(
                 }
                 composable(
                     Routes.APPS,
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },
-                    exitTransition = { fadeOut(tween(150)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
+                    exitTransition = { fadeOut(tween(120)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
                 ) {
                     AppsScreen(
                         mode = settings.splitMode, selected = settings.splitApps,
@@ -159,15 +160,15 @@ fun TulporRoot(
                 }
                 composable(
                     Routes.ADMIN,
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },
-                    exitTransition = { fadeOut(tween(150)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
+                    exitTransition = { fadeOut(tween(120)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
                 ) { uz.tulpor.vpn.ui.admin.AdminScreen(vm.admin, onBack = { nav.popBackStack() }) }
                 composable(
                     Routes.ACCOUNT,
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },
-                    exitTransition = { fadeOut(tween(150)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
+                    exitTransition = { fadeOut(tween(120)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
                 ) {
                     val payments by vm.payments.collectAsStateWithLifecycle()
                     uz.tulpor.vpn.ui.settings.AccountScreen(
@@ -182,8 +183,8 @@ fun TulporRoot(
                 }
                 composable(
                     Routes.SCAN,
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(380)) + fadeIn(tween(250)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(320)) + fadeOut(tween(220)) },
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
                 ) {
                     uz.tulpor.vpn.ui.servers.QrScannerScreen(
                         onResult = { text ->
@@ -196,14 +197,14 @@ fun TulporRoot(
                 }
                 composable(
                     Routes.LOG,
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },
-                    exitTransition = { fadeOut(tween(150)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
+                    exitTransition = { fadeOut(tween(120)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
                 ) { uz.tulpor.vpn.ui.settings.LogScreen(onBack = { nav.popBackStack() }) }
                 composable(
                     Routes.PREMIUM,
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(420)) + fadeIn(tween(300)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(350)) + fadeOut(tween(250)) },
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
                 ) {
                     val info by vm.paymentInfo.collectAsStateWithLifecycle()
                     val failed by vm.paymentInfoFailed.collectAsStateWithLifecycle()
@@ -220,8 +221,8 @@ fun TulporRoot(
                 }
                 composable(
                     Routes.PAY,
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
                 ) { entry ->
                     val info by vm.paymentInfo.collectAsStateWithLifecycle()
                     val plan = info?.plans?.firstOrNull { it.id == entry.arguments?.getString("plan") }
@@ -242,8 +243,8 @@ fun TulporRoot(
             // The bar slides away on pushed screens (apps, premium) instead of popping out.
             AnimatedVisibility(
                 visible = route == null || route in tabs,
-                enter = slideInVertically(tween(350)) { it } + fadeIn(tween(250)),
-                exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(200)),
+                enter = slideInVertically(tween(260)) { it } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(160)),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) { Box {
                 // Fade content out under the floating bar, like the mockup.

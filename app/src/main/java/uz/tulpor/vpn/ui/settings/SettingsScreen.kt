@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -73,7 +72,6 @@ import uz.tulpor.tulpor.Tulpor
 fun SettingsScreen(
     settings: AppSettings,
     onAutoConnect: (Boolean) -> Unit,
-    onBypassUz: (Boolean) -> Unit,
     onOpenApps: () -> Unit,
     onRefreshSubscription: () -> Unit,
     onOpenLog: () -> Unit = {},
@@ -122,19 +120,12 @@ fun SettingsScreen(
                 onClick = { onAutoConnect(!settings.autoConnect) }) { GoldSwitch(settings.autoConnect, onAutoConnect) }
         }
         item {
-            SettingRow(n++, Icons.Rounded.SwapHoriz, stringResource(R.string.bypass_uz), stringResource(R.string.bypass_uz_sub),
-                onClick = { onBypassUz(!settings.bypassUz) }) { GoldSwitch(settings.bypassUz, onBypassUz) }
-        }
-        item {
             val value = when (settings.splitMode) {
                 SplitMode.ALL -> stringResource(R.string.split_all)
                 else -> stringResource(R.string.split_n_apps, settings.splitApps.size)
             }
             SettingRow(n++, Icons.Rounded.Apps, stringResource(R.string.split_tunneling), stringResource(R.string.split_tunneling_sub),
                 onClick = onOpenApps) { Value(value) }
-        }
-        item {
-            SettingRow(n++, Icons.Rounded.Sync, stringResource(R.string.protocol), null, onClick = null) { Value("VLESS · Reality") }
         }
         if (settings.subscriptionUrl.isNotBlank()) item {
             SettingRow(n++, Icons.Rounded.Sync, stringResource(R.string.subscription_refresh), settings.subscriptionUrl,

@@ -66,11 +66,15 @@ import uz.tulpor.vpn.R
 import uz.tulpor.vpn.data.SplitMode
 import uz.tulpor.vpn.ui.components.SegmentedControl
 import uz.tulpor.vpn.ui.components.appear
+import uz.tulpor.vpn.ui.components.rememberEntranceWindow
 import uz.tulpor.vpn.ui.components.bouncyClickable
 import uz.tulpor.vpn.ui.components.glass
 import uz.tulpor.vpn.ui.theme.TulporColors
 
-private data class AppEntry(val pkg: String, val label: String, val icon: ImageBitmap?)
+private data class AppEntry(val pkg: String, val label: String)
+
+/** Icons are loaded per row, after the list is already on screen. */
+private val iconCache = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
 
 @Composable
 fun AppsScreen(
@@ -83,6 +87,7 @@ fun AppsScreen(
     val ctx = LocalContext.current
     var apps by remember { mutableStateOf<List<AppEntry>?>(null) }
     var query by remember { mutableStateOf("") }
+    val entering = rememberEntranceWindow()
 
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) {
@@ -93,7 +98,7 @@ fun AppsScreen(
                 .map { it.activityInfo.applicationInfo }
                 .distinctBy { it.packageName }
                 .filter { it.packageName != ctx.packageName }
-                .map { AppEntry(it.packageName, it.loadLabel(pm).toString(), it.loadIcon(pm).toBitmap(96)) }
+                .map { AppEntry(it.packageName, it.loadLabel(pm).toString()) }
                 .sortedBy { it.label.lowercase() }
         }
     }
@@ -157,13 +162,19 @@ fun AppsScreen(
                     itemsIndexed(shown, key = { _, it -> it.pkg }) { i, app ->
                         val checked = app.pkg in selected
                         Row(
-                            Modifier.animateItem().appear(i).fillMaxWidth()
+                            Modifier.animateItem().appear(i, entering()).fillMaxWidth()
                                 .bouncyClickable(RoundedCornerShape(14.dp), pressedScale = 0.98f) { onSelected(if (checked) selected - app.pkg else selected + app.pkg) }
                                 .glass(RoundedCornerShape(14.dp), selected = checked)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            app.icon?.let { Image(it, null, Modifier.size(36.dp)) }
+                            val icon by androidx.compose.runtime.produceState(iconCache[app.pkg], app.pkg) {
+                                if (value == null) value = withContext(Dispatchers.IO) {
+                                    runCatching { ctx.packageManager.getApplicationIcon(app.pkg).toBitmap(96) }.getOrNull()
+                                        ?.also { iconCache[app.pkg] = it }
+                                }
+                            }
+                            Box(Modifier.size(36.dp)) { icon?.let { Image(it, null, Modifier.size(36.dp)) } }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(app.label, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)

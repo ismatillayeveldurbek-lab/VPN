@@ -92,9 +92,9 @@ class TulporVpnService : VpnService() {
 
             statsJob?.cancel()
             newPfd = buildTun(settings) ?: throw IllegalStateException(getString(R.string.error_vpn_permission))
-            ConnectionLog.add(this, "VPN interfeysi tayyor, split=${settings.splitMode}, .uz to'g'ridan=${settings.bypassUz}")
+            ConnectionLog.add(this, "VPN interfeysi tayyor, split=${settings.splitMode}")
             val options = ConfigBuilder.Options(
-                bypassUz = settings.bypassUz,
+                bypassUz = false, // all traffic through the VPN (only the local network stays direct)
                 errorLogPath = ConnectionLog.file(this).absolutePath,
             )
             // Tulpor.start stops the previous Xray instance itself before starting the new one.

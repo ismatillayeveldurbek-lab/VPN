@@ -81,6 +81,7 @@ import uz.tulpor.vpn.data.Payment
 import uz.tulpor.vpn.ui.components.GoldButton
 import uz.tulpor.vpn.ui.components.SegmentedControl
 import uz.tulpor.vpn.ui.components.appear
+import uz.tulpor.vpn.ui.components.rememberEntranceWindow
 import uz.tulpor.vpn.ui.components.bouncyClickable
 import uz.tulpor.vpn.ui.components.glass
 import uz.tulpor.vpn.ui.premium.formatMoney
@@ -138,6 +139,7 @@ private fun PaymentsTab(actions: AdminActions, refresh: Int) {
     var viewing by remember { mutableStateOf<ImageBitmap?>(null) }
     var rejecting by remember { mutableStateOf<Payment?>(null) }
     var approving by remember { mutableStateOf<Payment?>(null) }
+    val entering = rememberEntranceWindow(windowMs = 1500) // first page arrives over the network
 
     suspend fun reload() {
         error = null
@@ -163,7 +165,7 @@ private fun PaymentsTab(actions: AdminActions, refresh: Int) {
             ) {
                 itemsIndexed(items!!, key = { _, p -> p.id }) { i, p ->
                     PaymentCard(
-                        p, actions, Modifier.animateItem().appear(i),
+                        p, actions, Modifier.animateItem().appear(i, entering()),
                         onView = { viewing = it },
                         onApprove = { approving = p },
                         onReject = { rejecting = p },
@@ -274,6 +276,7 @@ private fun UsersTab(actions: AdminActions, refresh: Int) {
     var query by rememberSaveable { mutableStateOf("") }
     var items by remember { mutableStateOf<List<AdminUserRow>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val entering = rememberEntranceWindow(windowMs = 1500) // first page arrives over the network
 
     suspend fun reload() {
         error = null
@@ -301,7 +304,7 @@ private fun UsersTab(actions: AdminActions, refresh: Int) {
                         runCatching { actions.userAction(u.id, action, body) }.onFailure { error = errorText(it) }
                         reload()
                     }
-                    Column(Modifier.animateItem().appear(i).fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(14.dp)) {
+                    Column(Modifier.animateItem().appear(i, entering()).fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(u.email, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

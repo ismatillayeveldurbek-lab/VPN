@@ -128,14 +128,25 @@ fun Modifier.appear(index: Int, enabled: Boolean = true): Modifier = composed {
     if (!enabled || !LocalMotionEnabled.current) return@composed this
     val anim = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay((index.coerceAtMost(10) * 45L))
-        anim.animateTo(1f, tween(420))
+        delay((index.coerceAtMost(8) * 28L))
+        anim.animateTo(1f, tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     this.graphicsLayer {
         val p = anim.value
         alpha = p
-        translationY = (1f - p) * 22.dp.toPx()
+        translationY = (1f - p) * 14.dp.toPx()
     }
+}
+
+/**
+ * For lazy lists: returns a check that is true only while the screen is opening.
+ * Rows that scroll into view later appear instantly instead of re-playing the
+ * entrance animation, which made long lists feel sluggish.
+ */
+@Composable
+fun rememberEntranceWindow(windowMs: Long = 450): () -> Boolean {
+    val start = remember { android.os.SystemClock.uptimeMillis() }
+    return { android.os.SystemClock.uptimeMillis() - start < windowMs }
 }
 
 /**
