@@ -10,6 +10,7 @@ ssh root@SERVER_IP
 - Parol yozilayotganda ekranda hech narsa ko'rinmaydi, bu normal.
 - Parolni ~2 daqiqa ichida kiriting, aks holda server ulanishni uzadi (`Connection closed`).
 - Parol esdan chiqsa: my.contabo.com → VPS → Manage → Reset password.
+- **Muhim:** quyidagi barcha server buyruqlari faqat serverga ulangandan keyin yoziladi. Satr boshida `root@vmi3798686:~#` turishi kerak. Agar `C:\Users\...>` ko'rinsa, siz hali o'z kompyuteringizdasiz, avval `ssh` bilan ulaning.
 
 ## 2. VPN server
 | Vazifa | Buyruq |
