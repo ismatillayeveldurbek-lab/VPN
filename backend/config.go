@@ -22,6 +22,7 @@ type Config struct {
 	CodeTTL       time.Duration // login code lifetime
 	AdminEmail    string        // optional: notified about new payment receipts
 	Payment       PaymentConfig
+	AppPackage    string // expected package of uploaded APKs (default uz.tulpor.vpn)
 }
 
 type SMTPConfig struct {

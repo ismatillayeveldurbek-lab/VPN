@@ -3,6 +3,7 @@ module github.com/tulpor/backend
 go 1.26.0
 
 require (
+	github.com/shogo82148/androidbinary v1.0.6
 	github.com/xtls/xray-core v1.260327.0
 	google.golang.org/grpc v1.85.0
 	modernc.org/sqlite v1.63.0

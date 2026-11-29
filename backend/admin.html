@@ -66,6 +66,7 @@ button.danger{color:#fecaca;border-color:#ef444466}
     <button class="tab on" id="tabUsers">Foydalanuvchilar</button>
     <button class="tab" id="tabPays">To'lovlar<span class="badge" id="pendingBadge" hidden>0</span></button>
     <button class="tab" id="tabSettings">Sozlamalar</button>
+    <button class="tab" id="tabRelease">Yangilanish</button>
   </div>
 
   <div id="usersView">
@@ -108,6 +109,18 @@ button.danger{color:#fecaca;border-color:#ef444466}
     <div class="field"><label>Admin emaili</label><input id="sEmail" type="email" placeholder="siz@gmail.com" autocomplete="off">
       <small>Yangi cheklar haqida shu emailga xabar keladi. Shu email bilan ilovaga kirsangiz, ilovada "Admin panel" bo'limi ochiladi.</small></div>
     <div style="display:flex;gap:12px"><button class="gold" id="saveSettings">Saqlash</button><span class="saved" id="savedMark" hidden>✓ Saqlandi</span></div>
+  </div>
+</div>
+<div class="wrap" id="releaseView" hidden style="padding-top:0">
+  <div class="glass form">
+    <div class="field"><label>Hozirgi versiya</label><div id="relCurrent" class="meta">–</div></div>
+    <div class="field"><label>Yangi APK fayl</label><input id="relFile" type="file" accept=".apk,application/vnd.android.package-archive">
+      <small>Versiya raqami fayldan avtomatik o'qiladi. Universal APK tavsiya etiladi (barcha telefonlar uchun).</small></div>
+    <div class="field"><label>Nima yangi (foydalanuvchiga ko'rinadi)</label>
+      <textarea id="relNotes" rows="4" style="width:100%;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:inherit;font:inherit" placeholder="Masalan: ulanish tezligi oshirildi"></textarea></div>
+    <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="relRequired"> Majburiy yangilanish (eski versiya yangilanmaguncha ishlamaydi)</label>
+    <div style="height:8px;border-radius:99px;background:#ffffff1a;overflow:hidden" hidden id="relBar"><div id="relProg" style="height:100%;width:0;background:linear-gradient(90deg,#fde68a,var(--amber))"></div></div>
+    <div style="display:flex;gap:12px"><button class="gold" id="relUpload">Yuklash va e'lon qilish</button><button id="relSaveMeta">Faqat izohni saqlash</button></div>
   </div>
 </div>
 <div id="viewer"><img alt="Chek"></div>
@@ -202,12 +215,39 @@ document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{
 $('viewer').onclick = ()=>{ $('viewer').style.display='none'; };
 function show(tab){
   $('usersView').hidden = tab!=='users'; $('paysView').hidden = tab!=='pays'; $('settingsView').hidden = tab!=='settings';
+  $('releaseView').hidden = tab!=='release'; $('tabRelease').classList.toggle('on', tab==='release');
+  if(tab==='release') loadRelease();
   $('tabUsers').classList.toggle('on', tab==='users'); $('tabPays').classList.toggle('on', tab==='pays');
   $('tabSettings').classList.toggle('on', tab==='settings');
   if(tab==='pays') loadPays();
   if(tab==='settings') loadSettings();
 }
-$('tabUsers').onclick=()=>show('users'); $('tabPays').onclick=()=>show('pays'); $('tabSettings').onclick=()=>show('settings');
+$('tabUsers').onclick=()=>show('users'); $('tabPays').onclick=()=>show('pays'); $('tabSettings').onclick=()=>show('settings'); $('tabRelease').onclick=()=>show('release');
+
+// --- release ------------------------------------------------------------------
+const relErrors = {not_an_apk:'Bu APK fayl emas', wrong_package:'Bu Tulpor ilovasining APK fayli emas',
+  version_not_newer:'Bu versiya hozirgisidan yangi emas (versionCode katta bo\'lishi kerak)', upload_failed:'Yuklash uzildi yoki fayl juda katta', no_release:'Hali versiya yuklanmagan'};
+async function loadRelease(){
+  try{
+    const {release:r} = await api('/admin/api/release');
+    $('relCurrent').textContent = r ? (r.versionName+' (kod '+r.versionCode+') · '+(r.size/1048576).toFixed(1)+' MB · '+fmt(r.uploadedAt)+(r.required?' · majburiy':'')) : 'Hali yuklanmagan';
+    if(r){ $('relNotes').value = r.notes; $('relRequired').checked = r.required; }
+  }catch(e){ toast('Xato: '+e.message); }
+}
+$('relUpload').onclick = ()=>{
+  const f = $('relFile').files[0]; if(!f){ toast('APK faylni tanlang'); return; }
+  const q = '?notes='+encodeURIComponent($('relNotes').value)+'&required='+($('relRequired').checked?'1':'0');
+  const xhr = new XMLHttpRequest(); xhr.open('POST','/admin/api/release'+q);
+  $('relBar').hidden=false; $('relProg').style.width='0';
+  xhr.upload.onprogress = e=>{ if(e.lengthComputable) $('relProg').style.width=(100*e.loaded/e.total)+'%'; };
+  xhr.onload = ()=>{ $('relBar').hidden=true; let b={}; try{ b=JSON.parse(xhr.responseText); }catch(_){}
+    if(xhr.status===200){ toast('E\'lon qilindi: '+b.release.versionName); $('relFile').value=''; loadRelease(); }
+    else toast(relErrors[b.error]||('Xato: '+(b.error||xhr.status))); };
+  xhr.onerror = ()=>{ $('relBar').hidden=true; toast('Tarmoq xatosi'); };
+  xhr.send(f);
+};
+$('relSaveMeta').onclick = ()=>api('/admin/api/release/meta',{method:'POST',body:JSON.stringify({notes:$('relNotes').value, required:$('relRequired').checked})})
+  .then(()=>{ toast('Saqlandi'); loadRelease(); }).catch(e=>toast(relErrors[e.message]||('Xato: '+e.message)));
 
 // --- settings ---------------------------------------------------------------
 const settingErrors = {invalid_card:'Karta raqami noto\'g\'ri (12–19 ta raqam)', invalid_holder:'Karta egasi juda uzun',

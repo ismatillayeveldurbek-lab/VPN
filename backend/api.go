@@ -41,6 +41,7 @@ func (a *App) routes() http.Handler {
 	a.adminRoutes(mux)
 	a.paymentRoutes(mux)
 	a.settingsRoutes(mux)
+	a.releaseRoutes(mux)
 	return securityHeaders(mux)
 }
 
