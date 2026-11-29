@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -133,10 +132,6 @@ fun SettingsScreen(
         }
         item { Section(R.string.section_app, n++) }
         item {
-            SettingRow(n++, Icons.Rounded.Description, stringResource(R.string.log_title), stringResource(R.string.log_sub),
-                onClick = onOpenLog) { Chevron() }
-        }
-        item {
             val tag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
             val current = when {
                 tag.startsWith("ru") -> "Русский"
@@ -147,9 +142,11 @@ fun SettingsScreen(
             SettingRow(n++, Icons.Rounded.Language, stringResource(R.string.language), null, onClick = { langDialog = true }) { Value(current) }
         }
         item {
+            // Hidden: tapping "About" 5 times opens the connection log (for troubleshooting).
+            var taps by remember { mutableStateOf(0) }
             SettingRow(n++, Icons.Rounded.Info, stringResource(R.string.about),
                 stringResource(R.string.version, BuildConfig.VERSION_NAME, remember { runCatching { Tulpor.version() }.getOrDefault("?") }),
-                onClick = null) {}
+                onClick = { if (++taps >= 5) { taps = 0; onOpenLog() } }) {}
         }
     }
 

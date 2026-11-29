@@ -79,7 +79,7 @@ Karta raqami, karta egasi, tariflar, sinov muddati va xabar emailini **admin pan
 
 ## 4. Ilova
 - Telefonda boshqa VPN yoqilgan bo'lsa, Tulpor ulanmaydi: Sozlamalar → VPN → boshqa ilova → "Doimiy VPN"ni o'chiring.
-- Muammo bo'lsa: Tulpor → Sozlamalar → Ulanish jurnali → Ulashish.
+- Muammo bo'lsa: Tulpor → Sozlamalar → **"Ilova haqida" ni 5 marta bosing** → Ulanish jurnali ochiladi → Ulashish.
 - **Imzo kaliti** (`tulpor-release.jks` va `keystore.properties`) faqat sizda saqlanadi. U yo'qolsa, ilovaning yangi versiyasini eski versiya ustidan o'rnatib bo'lmaydi.
 
 ## 5. Xavfsizlik qoidalari
