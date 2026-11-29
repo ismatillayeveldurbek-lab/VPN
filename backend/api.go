@@ -152,6 +152,7 @@ func (a *App) account(u User) map[string]any {
 		servers = append(servers, map[string]string{"name": a.server.Name, "link": a.link(u)})
 	}
 	return map[string]any{
+		"admin":     a.isAdmin(u),
 		"email":     u.Email,
 		"active":    active,
 		"expiresAt": u.ExpiresAt.UTC().Format(time.RFC3339),

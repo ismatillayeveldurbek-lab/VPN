@@ -163,4 +163,37 @@ class ScreenshotTest {
             uz.tulpor.vpn.ui.premium.PaymentScreen(payInfo.plans[0], payInfo, { _, _ -> }, {}, {})
         }
     }
+
+    private val fakeAdmin = object : uz.tulpor.vpn.ui.admin.AdminActions {
+        override suspend fun payments(status: String) = listOf(
+            uz.tulpor.vpn.data.Payment(2, "vali@mail.ru", "d365", 365, 180000, "pending", "", "2026-11-29T19:40:00Z"),
+            uz.tulpor.vpn.data.Payment(1, "ali.valiyev.long.email@example.com", "d30", 30, 25000, "pending", "", "2026-11-29T18:02:00Z"),
+        )
+        override suspend fun receipt(id: Long) = ByteArray(0)
+        override suspend fun decide(id: Long, approve: Boolean, note: String) {}
+        override suspend fun users(query: String) = listOf(
+            uz.tulpor.vpn.data.AdminUserRow(uz.tulpor.vpn.data.AdminUser(1, "ali@example.com", expiresAt = "2026-12-29T18:02:00Z", note = "Click 25 000"), true),
+            uz.tulpor.vpn.data.AdminUserRow(uz.tulpor.vpn.data.AdminUser(2, "vali@mail.ru", expiresAt = "2026-11-20T10:00:00Z"), false),
+            uz.tulpor.vpn.data.AdminUserRow(uz.tulpor.vpn.data.AdminUser(3, "spam@x.com", expiresAt = "2026-11-20T10:00:00Z", blocked = true), false),
+        )
+        override suspend fun userAction(id: Long, action: String, body: String) {}
+        override suspend fun settings() = uz.tulpor.vpn.data.AdminSettings("8600 1234 5678 9012", "ELDURBEK I.", "so'm",
+            listOf(uz.tulpor.vpn.data.AdminPlan(30, 25000), uz.tulpor.vpn.data.AdminPlan(365, 180000)), 3, "tulporvpn@gmail.com")
+        override suspend fun saveSettings(s: uz.tulpor.vpn.data.AdminSettings) = s
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_admin_payments() = shot("small_admin_payments") {
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = 0) }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_admin_users() = shot("small_admin_users") {
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = 1) }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_admin_settings() = shot("small_admin_settings") {
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = 2) }
+    }
 }

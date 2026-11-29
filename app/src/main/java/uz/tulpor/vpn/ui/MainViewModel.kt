@@ -63,6 +63,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _payments.value = tapp.account.payments()
     }
 
+    /** Admin calls; the server only answers when the signed-in email is the admin email. */
+    val admin = object : uz.tulpor.vpn.ui.admin.AdminActions {
+        private val acc get() = tapp.account
+        override suspend fun payments(status: String) = acc.admin { adminPayments(it, status) }.payments
+        override suspend fun receipt(id: Long) = acc.admin { adminReceipt(it, id) }
+        override suspend fun decide(id: Long, approve: Boolean, note: String) = acc.admin { adminDecide(it, id, approve, note) }
+        override suspend fun users(query: String) = acc.admin { adminUsers(it, query) }.users
+        override suspend fun userAction(id: Long, action: String, body: String) = acc.admin { adminUserAction(it, id, action, body) }
+        override suspend fun settings() = acc.admin { adminSettings(it) }
+        override suspend fun saveSettings(s: uz.tulpor.vpn.data.AdminSettings) = acc.admin { adminSaveSettings(it, s) }
+    }
+
     suspend fun submitPayment(planId: String, jpeg: ByteArray) {
         tapp.account.submitPayment(planId, jpeg)
         _payments.value = tapp.account.payments()

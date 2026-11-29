@@ -85,3 +85,60 @@ func TestAdminSettings(t *testing.T) {
 		t.Fatalf("settings lost after restart: %+v", p)
 	}
 }
+
+func TestAdminFromApp(t *testing.T) {
+	app, _, srv := newTestApp(t) // admin email: boss@example.com
+	get := func(path, token string) int {
+		req, _ := http.NewRequest("GET", srv.URL+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	me := func(token string) map[string]any {
+		req, _ := http.NewRequest("GET", srv.URL+"/api/me", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out := map[string]any{}
+		json.NewDecoder(resp.Body).Decode(&out)
+		return out
+	}
+	boss, _, _ := app.store.UpsertUser("Boss@Example.com", 30, time.Now())
+	bossTok, _ := app.store.NewSession(boss.ID, time.Now())
+	user, _, _ := app.store.UpsertUser("user@example.com", 30, time.Now())
+	userTok, _ := app.store.NewSession(user.ID, time.Now())
+
+	if me(bossTok)["admin"] != true || me(userTok)["admin"] != false {
+		t.Fatal("admin flag wrong in /api/me")
+	}
+	for _, p := range []string{"/admin/api/users", "/admin/api/payments", "/admin/api/settings"} {
+		if c := get(p, bossTok); c != 200 {
+			t.Errorf("admin session refused on %s: %d", p, c)
+		}
+		if c := get(p, userTok); c != 403 {
+			t.Errorf("regular user reached %s: %d", p, c)
+		}
+		if c := get(p, "made-up-token"); c != 403 {
+			t.Errorf("bogus token reached %s: %d", p, c)
+		}
+	}
+
+	// Changing the admin email moves the rights immediately.
+	app.settings().apply(map[string]string{"admin_email": "user@example.com"})
+	if get("/admin/api/users", bossTok) != 403 || get("/admin/api/users", userTok) != 200 {
+		t.Fatal("admin rights did not follow the admin email")
+	}
+
+	// A blocked admin loses access (sessions are also revoked on block).
+	app.store.SetBlocked(user.ID, true)
+	if get("/admin/api/users", userTok) == 200 {
+		t.Fatal("blocked admin still has access")
+	}
+}

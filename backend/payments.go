@@ -271,8 +271,7 @@ func (a *App) paymentRoutes(mux *http.ServeMux) {
 			}
 			if approve {
 				if err := a.xray.Apply(r.Context(), u, a.now()); err != nil {
-					internal(w, err)
-					return
+					logf("xray apply for user %d (will retry in sync): %v", u.ID, err)
 				}
 			}
 			go a.notifyDecision(u, p)

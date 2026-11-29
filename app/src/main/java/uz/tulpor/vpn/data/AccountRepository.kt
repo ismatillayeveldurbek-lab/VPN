@@ -51,6 +51,12 @@ class AccountRepository(private val context: Context, private val servers: Serve
 
     suspend fun payments(): List<Payment> = token()?.let { runCatching { api.payments(it) }.getOrNull() }.orEmpty()
 
+    /** Runs an admin call with the current session (the server checks admin rights). */
+    suspend fun <T> admin(block: suspend AccountApi.(token: String) -> T): T {
+        val t = token() ?: throw AccountException("unauthorized", 401)
+        return api.block(t)
+    }
+
     suspend fun logout() {
         token()?.let { api.logout(it) }
         clearLocal()

@@ -105,23 +105,40 @@ func (a *App) respondUser(w http.ResponseWriter, r *http.Request, u User, err er
 		internal(w, err)
 		return
 	}
+	// The change is saved; if Xray is briefly unreachable, the periodic sync applies it
+	// within a minute, so report success instead of an error the admin can't act on.
+	synced := true
 	if err := a.xray.Apply(r.Context(), u, a.now()); err != nil {
-		internal(w, err)
-		return
+		logf("xray apply for user %d (will retry in sync): %v", u.ID, err)
+		synced = false
 	}
-	writeJSON(w, 200, map[string]any{"user": u, "active": u.Active(a.now()), "link": a.link(u)})
+	writeJSON(w, 200, map[string]any{"user": u, "active": u.Active(a.now()), "link": a.link(u), "xraySynced": synced})
 }
 
+// admin allows the web panel (HTTP Basic with the admin password) or the app, when the
+// signed-in user's email is the configured admin email.
 func (a *App) admin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		_, pass, ok := r.BasicAuth()
-		if !ok || subtle.ConstantTimeCompare([]byte(pass), []byte(a.cfg.AdminPassword)) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="Tulpor admin", charset="UTF-8"`)
-			writeErr(w, 401, "unauthorized")
+		if _, pass, ok := r.BasicAuth(); ok && subtle.ConstantTimeCompare([]byte(pass), []byte(a.cfg.AdminPassword)) == 1 {
+			next(w, r)
 			return
 		}
-		next(w, r)
+		if t := bearer(r); t != "" {
+			if u, err := a.store.SessionUser(t); err == nil && a.isAdmin(u) {
+				next(w, r)
+				return
+			}
+			writeErr(w, 403, "forbidden")
+			return
+		}
+		w.Header().Set("WWW-Authenticate", `Basic realm="Tulpor admin", charset="UTF-8"`)
+		writeErr(w, 401, "unauthorized")
 	}
+}
+
+func (a *App) isAdmin(u User) bool {
+	admin := a.settings().notifyEmail()
+	return admin != "" && !u.Blocked && normEmail(u.Email) == admin
 }
 
 func (a *App) adminUser(next func(http.ResponseWriter, *http.Request, int64)) http.HandlerFunc {

@@ -16,6 +16,7 @@ data class AccountServer(val name: String = "", val link: String)
 
 @Serializable
 data class Account(
+    val admin: Boolean = false,
     val email: String,
     val active: Boolean,
     val expiresAt: String,
@@ -37,6 +38,7 @@ data class PaymentInfo(
 @Serializable
 data class Payment(
     val id: Long,
+    val email: String = "",
     val planId: String,
     val days: Int,
     val amount: Int,
@@ -48,6 +50,41 @@ data class Payment(
     val approved get() = status == "approved"
     val rejected get() = status == "rejected"
 }
+
+// --- admin ---------------------------------------------------------------------------
+
+@Serializable
+data class AdminUser(
+    val id: Long,
+    val email: String,
+    val createdAt: String = "",
+    val expiresAt: String = "",
+    val blocked: Boolean = false,
+    val lastSeen: String = "",
+    val note: String = "",
+)
+
+@Serializable
+data class AdminUserRow(val user: AdminUser, val active: Boolean)
+
+@Serializable
+data class AdminUsers(val users: List<AdminUserRow> = emptyList())
+
+@Serializable
+data class AdminPayments(val payments: List<Payment> = emptyList(), val pending: Int = 0)
+
+@Serializable
+data class AdminSettings(
+    val card: String = "",
+    val holder: String = "",
+    val currency: String = "so'm",
+    val plans: List<AdminPlan> = emptyList(),
+    val trialDays: Int = 0,
+    val adminEmail: String = "",
+)
+
+@Serializable
+data class AdminPlan(val days: Int, val price: Int)
 
 @Serializable
 private data class PaymentResponse(val payment: Payment)
@@ -69,7 +106,7 @@ class AccountException(val code: String, val httpStatus: Int) : Exception(code)
  * ("sha256/<base64 of the SPKI hash>", printed by `install.sh backend`).
  */
 class AccountApi(private val baseUrl: String, private val pin: String) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     val configured: Boolean get() = baseUrl.isNotBlank() && pin.startsWith("sha256/")
 
@@ -113,6 +150,32 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
     suspend fun payments(token: String): List<Payment> =
         json.decodeFromString<PaymentsResponse>(request("GET", "/api/payments", null, token)).payments
 
+    // Admin endpoints accept the session of the configured admin email.
+    suspend fun adminUsers(token: String, query: String): AdminUsers = json.decodeFromString(
+        request("GET", "/admin/api/users?q=" + java.net.URLEncoder.encode(query, "UTF-8"), null, token)
+    )
+
+    suspend fun adminUserAction(token: String, id: Long, action: String, body: String = "{}") {
+        request("POST", "/admin/api/users/$id/$action", body.toByteArray(), token)
+    }
+
+    suspend fun adminPayments(token: String, status: String): AdminPayments =
+        json.decodeFromString(request("GET", "/admin/api/payments?status=$status", null, token))
+
+    suspend fun adminReceipt(token: String, id: Long): ByteArray =
+        requestBytes("GET", "/admin/api/payments/$id/receipt", null, token)
+
+    suspend fun adminDecide(token: String, id: Long, approve: Boolean, note: String) {
+        val body = kotlinx.serialization.json.buildJsonObject { put("note", kotlinx.serialization.json.JsonPrimitive(note)) }.toString()
+        request("POST", "/admin/api/payments/$id/" + (if (approve) "approve" else "reject"), body.toByteArray(), token)
+    }
+
+    suspend fun adminSettings(token: String): AdminSettings =
+        json.decodeFromString(request("GET", "/admin/api/settings", null, token))
+
+    suspend fun adminSaveSettings(token: String, s: AdminSettings): AdminSettings =
+        json.decodeFromString(request("PUT", "/admin/api/settings", json.encodeToString(s).toByteArray(), token))
+
     suspend fun logout(token: String) {
         runCatching { request("POST", "/api/logout", "{}".toByteArray(), token) }
     }
@@ -125,7 +188,15 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
         body: ByteArray?,
         token: String?,
         contentType: String = "application/json",
-    ): String =
+    ): String = requestBytes(method, path, body, token, contentType).toString(Charsets.UTF_8)
+
+    private suspend fun requestBytes(
+        method: String,
+        path: String,
+        body: ByteArray?,
+        token: String?,
+        contentType: String = "application/json",
+    ): ByteArray =
         withContext(Dispatchers.IO) {
             if (!configured) throw AccountException("not_configured", 0)
             val conn = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpsURLConnection
@@ -146,13 +217,14 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
                     conn.outputStream.use { it.write(body) }
                 }
                 val status = conn.responseCode
-                val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val bytes = (if (status in 200..299) conn.inputStream else conn.errorStream)
+                    ?.use { it.readBytes() } ?: ByteArray(0)
                 if (status !in 200..299) {
-                    val code = runCatching { json.decodeFromString<ErrorResponse>(text).error }.getOrNull().orEmpty()
+                    val code = runCatching { json.decodeFromString<ErrorResponse>(bytes.toString(Charsets.UTF_8)).error }
+                        .getOrNull().orEmpty()
                     throw AccountException(code.ifBlank { "http_$status" }, status)
                 }
-                text
+                bytes
             } finally {
                 conn.disconnect()
             }

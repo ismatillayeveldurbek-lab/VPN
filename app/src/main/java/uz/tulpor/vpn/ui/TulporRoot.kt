@@ -68,6 +68,7 @@ object Routes {
     const val SCAN = "scan"
     const val ACCOUNT = "account"
     const val PAY = "pay/{plan}"
+    const val ADMIN = "admin"
 }
 
 @Composable
@@ -142,6 +143,7 @@ fun TulporRoot(
                         accountEnabled = vm.accountEnabled,
                         account = account,
                         onOpenAccount = { nav.navigate(Routes.ACCOUNT) },
+                        onOpenAdmin = { nav.navigate(Routes.ADMIN) },
                     )
                 }
                 composable(
@@ -155,6 +157,12 @@ fun TulporRoot(
                         onMode = vm::setSplitMode, onSelected = vm::setSplitApps, onBack = { nav.popBackStack() },
                     )
                 }
+                composable(
+                    Routes.ADMIN,
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },
+                    exitTransition = { fadeOut(tween(150)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
+                ) { uz.tulpor.vpn.ui.admin.AdminScreen(vm.admin, onBack = { nav.popBackStack() }) }
                 composable(
                     Routes.ACCOUNT,
                     enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },

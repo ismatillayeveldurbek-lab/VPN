@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Description
@@ -79,6 +80,7 @@ fun SettingsScreen(
     accountEnabled: Boolean = false,
     account: uz.tulpor.vpn.data.Account? = null,
     onOpenAccount: () -> Unit = {},
+    onOpenAdmin: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var killDialog by remember { mutableStateOf(false) }
@@ -104,6 +106,10 @@ fun SettingsScreen(
                     },
                     onClick = onOpenAccount,
                 ) { Chevron() }
+            }
+            if (account?.admin == true) item {
+                SettingRow(n++, Icons.Rounded.AdminPanelSettings, stringResource(R.string.admin_title),
+                    stringResource(R.string.admin_row_sub), onClick = onOpenAdmin) { Chevron() }
             }
         }
         item { Section(R.string.section_connection, n++) }
