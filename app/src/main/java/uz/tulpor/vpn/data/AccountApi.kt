@@ -23,6 +23,39 @@ data class Account(
 )
 
 @Serializable
+data class Plan(val id: String, val days: Int, val price: Int)
+
+@Serializable
+data class PaymentInfo(
+    val enabled: Boolean = false,
+    val card: String = "",
+    val holder: String = "",
+    val currency: String = "so'm",
+    val plans: List<Plan> = emptyList(),
+)
+
+@Serializable
+data class Payment(
+    val id: Long,
+    val planId: String,
+    val days: Int,
+    val amount: Int,
+    val status: String,
+    val note: String = "",
+    val createdAt: String = "",
+) {
+    val pending get() = status == "pending"
+    val approved get() = status == "approved"
+    val rejected get() = status == "rejected"
+}
+
+@Serializable
+private data class PaymentResponse(val payment: Payment)
+
+@Serializable
+private data class PaymentsResponse(val payments: List<Payment> = emptyList())
+
+@Serializable
 private data class VerifyResponse(val token: String, val account: Account)
 
 @Serializable
@@ -69,13 +102,30 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
 
     suspend fun me(token: String): Account = json.decodeFromString(request("GET", "/api/me", null, token))
 
+    suspend fun plans(): PaymentInfo = json.decodeFromString(request("GET", "/api/plans", null, null))
+
+    /** Uploads a receipt photo (JPEG bytes) for [planId]; the admin reviews it. */
+    suspend fun submitPayment(token: String, planId: String, jpeg: ByteArray): Payment =
+        json.decodeFromString<PaymentResponse>(
+            request("POST", "/api/payments?plan=" + java.net.URLEncoder.encode(planId, "UTF-8"), jpeg, token, "image/jpeg")
+        ).payment
+
+    suspend fun payments(token: String): List<Payment> =
+        json.decodeFromString<PaymentsResponse>(request("GET", "/api/payments", null, token)).payments
+
     suspend fun logout(token: String) {
-        runCatching { request("POST", "/api/logout", "{}", token) }
+        runCatching { request("POST", "/api/logout", "{}".toByteArray(), token) }
     }
 
-    private suspend fun post(path: String, body: String) = request("POST", path, body, null)
+    private suspend fun post(path: String, body: String) = request("POST", path, body.toByteArray(), null)
 
-    private suspend fun request(method: String, path: String, body: String?, token: String?): String =
+    private suspend fun request(
+        method: String,
+        path: String,
+        body: ByteArray?,
+        token: String?,
+        contentType: String = "application/json",
+    ): String =
         withContext(Dispatchers.IO) {
             if (!configured) throw AccountException("not_configured", 0)
             val conn = URL(baseUrl.trimEnd('/') + path).openConnection() as HttpsURLConnection
@@ -85,12 +135,15 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
                 conn.hostnameVerifier = javax.net.ssl.HostnameVerifier { host, _ -> host == URL(baseUrl).host }
                 conn.requestMethod = method
                 conn.connectTimeout = 10_000
-                conn.readTimeout = 15_000
-                conn.setRequestProperty("Content-Type", "application/json")
+                conn.readTimeout = if (body != null && body.size > 64_000) 60_000 else 15_000
+                conn.setRequestProperty("Content-Type", contentType)
                 token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
                 if (body != null) {
                     conn.doOutput = true
-                    conn.outputStream.use { it.write(body.toByteArray()) }
+                    // Streaming avoids buffering big receipts, but in streaming mode a 401 body
+                    // cannot be read, so keep small JSON requests buffered.
+                    if (body.size > 64_000) conn.setFixedLengthStreamingMode(body.size)
+                    conn.outputStream.use { it.write(body) }
                 }
                 val status = conn.responseCode
                 val text = (if (status in 200..299) conn.inputStream else conn.errorStream)

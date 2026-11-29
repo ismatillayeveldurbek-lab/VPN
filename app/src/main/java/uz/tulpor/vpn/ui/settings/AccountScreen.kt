@@ -69,6 +69,8 @@ import uz.tulpor.vpn.ui.theme.TulporColors
 @Composable
 fun AccountScreen(
     account: Account?,
+    payments: List<uz.tulpor.vpn.data.Payment> = emptyList(),
+    onRenew: () -> Unit = {},
     onRequestCode: suspend (String) -> Unit,
     onVerify: suspend (String, String) -> Unit,
     onLogout: () -> Unit,
@@ -80,13 +82,20 @@ fun AccountScreen(
             Text(stringResource(R.string.account_title), style = MaterialTheme.typography.titleLarge, maxLines = 1)
         }
         Box(Modifier.padding(20.dp)) {
-            if (account != null) AccountInfo(account, onLogout) else LoginFlow(onRequestCode, onVerify)
+            if (account != null) {
+                Column {
+                    AccountInfo(account, onLogout, onRenew)
+                    if (payments.isNotEmpty()) PaymentsList(payments)
+                }
+            } else {
+                LoginFlow(onRequestCode, onVerify)
+            }
         }
     }
 }
 
 @Composable
-private fun AccountInfo(account: Account, onLogout: () -> Unit) {
+private fun AccountInfo(account: Account, onLogout: () -> Unit, onRenew: () -> Unit) {
     // Backend sends RFC 3339 in UTC ("2026-12-31T10:00:00Z"); java.time needs API 26, so parse manually.
     val until = runCatching {
         val utc = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
@@ -110,11 +119,9 @@ private fun AccountInfo(account: Account, onLogout: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
         Text(stringResource(R.string.account_until, until), color = TulporColors.Text2, fontSize = 14.sp, textAlign = TextAlign.Center)
-        if (!account.active) {
-            Spacer(Modifier.height(10.dp))
-            Text(stringResource(R.string.account_renew_hint), color = TulporColors.Text3, fontSize = 13.sp, textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(18.dp))
+        GoldButton(stringResource(if (account.active) R.string.account_extend else R.string.account_renew), onClick = onRenew)
+        Spacer(Modifier.height(10.dp))
         TextButton(onClick = onLogout) { Text(stringResource(R.string.account_logout), color = TulporColors.Red) }
     }
 }
@@ -231,4 +238,38 @@ private fun LoginFlow(onRequestCode: suspend (String) -> Unit, onVerify: suspend
         }
     }
     Spacer(Modifier.width(0.dp))
+}
+
+@Composable
+private fun PaymentsList(payments: List<uz.tulpor.vpn.data.Payment>) {
+    Spacer(Modifier.height(18.dp))
+    Text(
+        stringResource(R.string.pay_history).uppercase(), style = MaterialTheme.typography.labelMedium,
+        color = TulporColors.Text3, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+    )
+    payments.take(5).forEachIndexed { i, p ->
+        Row(
+            Modifier.appear(1 + i).fillMaxWidth().padding(bottom = 8.dp).glass(RoundedCornerShape(14.dp)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    uz.tulpor.vpn.ui.premium.planTitle(p.days) + " · " + uz.tulpor.vpn.ui.premium.formatMoney(p.amount),
+                    fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1,
+                )
+                if (p.rejected && p.note.isNotBlank()) {
+                    Text(p.note, color = TulporColors.Text3, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            val (label, color) = when {
+                p.approved -> stringResource(R.string.pay_status_approved) to TulporColors.Green
+                p.rejected -> stringResource(R.string.pay_status_rejected) to TulporColors.Red
+                else -> stringResource(R.string.pay_status_pending) to TulporColors.Amber
+            }
+            Text(
+                label, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.background(color.copy(alpha = .15f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
 }

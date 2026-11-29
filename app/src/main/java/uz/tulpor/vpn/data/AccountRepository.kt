@@ -42,6 +42,15 @@ class AccountRepository(private val context: Context, private val servers: Serve
         }
     }
 
+    suspend fun plans(): PaymentInfo = api.plans()
+
+    suspend fun submitPayment(planId: String, jpeg: ByteArray): Payment {
+        val t = token() ?: throw AccountException("unauthorized", 401)
+        return api.submitPayment(t, planId, jpeg)
+    }
+
+    suspend fun payments(): List<Payment> = token()?.let { runCatching { api.payments(it) }.getOrNull() }.orEmpty()
+
     suspend fun logout() {
         token()?.let { api.logout(it) }
         clearLocal()

@@ -110,7 +110,7 @@ class ScreenshotTest {
     }
 
     @Test fun premium() = shot("premium") {
-        Frame(Glow.Premium, null) { PremiumScreen {} }
+        Frame(Glow.Premium, null) { PremiumScreen(payInfo, false, false, null, {}, {}, {}, {}) }
     }
 
     // Narrow phone (360dp): catches labels that would wrap or overflow.
@@ -141,7 +141,26 @@ class ScreenshotTest {
     @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
     @Test fun small_account_login() = shot("small_account_login") {
         Frame(Glow.Cool, null) {
-            uz.tulpor.vpn.ui.settings.AccountScreen(null, {}, { _, _ -> }, {}, {})
+            uz.tulpor.vpn.ui.settings.AccountScreen(account = null, onRequestCode = {}, onVerify = { _, _ -> }, onLogout = {}, onBack = {})
+        }
+    }
+
+    private val payInfo = uz.tulpor.vpn.data.PaymentInfo(
+        enabled = true, card = "8600 1234 5678 9012", holder = "ELDURBEK I.",
+        plans = listOf(uz.tulpor.vpn.data.Plan("d30", 30, 25000), uz.tulpor.vpn.data.Plan("d365", 365, 180000)),
+    )
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_premium() = shot("small_premium") {
+        Frame(Glow.Premium, null) {
+            PremiumScreen(payInfo, false, true, null, {}, {}, {}, {})
+        }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_payment() = shot("small_payment") {
+        Frame(Glow.Premium, null) {
+            uz.tulpor.vpn.ui.premium.PaymentScreen(payInfo.plans[0], payInfo, { _, _ -> }, {}, {})
         }
     }
 }

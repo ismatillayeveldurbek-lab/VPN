@@ -14,6 +14,7 @@
 #            install.sh link       print the vless:// link again
 #            install.sh add-user   add another user (device) and print its link
 #            install.sh backend    install the account backend (email login, admin panel)
+#            install.sh payment    set the card, plans and admin email for receipt payments
 set -euo pipefail
 
 MODE="${MODE:-xhttp}"
@@ -244,6 +245,11 @@ TULPOR_SMTP_PORT="587"
 TULPOR_SMTP_USER=""
 TULPOR_SMTP_PASS=""
 TULPOR_SMTP_FROM=""
+# Payments by card transfer + receipt (set with: install.sh payment)
+TULPOR_PAY_CARD=""
+TULPOR_PAY_HOLDER=""
+TULPOR_PLANS="30:25000,365:180000"
+TULPOR_ADMIN_EMAIL=""
 ENV
   fi
 
@@ -318,6 +324,40 @@ build_backend() {
   rm -rf -- "$work"
 }
 
+# Sets KEY="value" in the backend env file, adding the line if it is missing.
+set_env() {
+  local key="$1" value="$2"
+  value="${value//\\/}"; value="${value//\"/}"; value="${value//|/}"; value="${value//&/}"
+  if grep -q "^$key=" "$BACKEND_ENV"; then
+    sed -i "s|^$key=.*|$key=\"$value\"|" "$BACKEND_ENV"
+  else
+    printf '%s="%s"\n' "$key" "$value" >> "$BACKEND_ENV"
+  fi
+}
+
+cmd_payment() {
+  need_root
+  [ -f "$BACKEND_ENV" ] || { red "Avval backend'ni o'rnating: install.sh backend"; exit 1; }
+  local card holder plans email
+  # stdin is the script itself when piped from curl, so ask on the terminal.
+  read -r -p "Karta raqami (masalan 8600 1234 5678 9012): " card < /dev/tty
+  read -r -p "Karta egasi (masalan ELDURBEK I.): " holder < /dev/tty
+  read -r -p "Tariflar kun:narx [30:25000,365:180000]: " plans < /dev/tty
+  read -r -p "Yangi cheklar haqida xabar oladigan email (ixtiyoriy): " email < /dev/tty
+  set_env TULPOR_PAY_CARD "$card"
+  set_env TULPOR_PAY_HOLDER "$holder"
+  set_env TULPOR_PLANS "${plans:-30:25000,365:180000}"
+  set_env TULPOR_ADMIN_EMAIL "$email"
+  systemctl restart tulpor-backend
+  sleep 2
+  if systemctl is-active --quiet tulpor-backend; then
+    green "✅ To'lov sozlamalari saqlandi"
+  else
+    red "Backend ishga tushmadi (tariflar formati xato bo'lishi mumkin): journalctl -u tulpor-backend -n 20"
+    exit 1
+  fi
+}
+
 open_port() {
   if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow "$1"/tcp >/dev/null; fi
 }
@@ -327,5 +367,6 @@ case "${1:-install}" in
   link) cmd_link ;;
   add-user) cmd_add_user ;;
   backend) cmd_backend ;;
-  *) echo "Usage: $0 [install|link|add-user|backend]"; exit 1 ;;
+  payment) cmd_payment ;;
+  *) echo "Usage: $0 [install|link|add-user|backend|payment]"; exit 1 ;;
 esac

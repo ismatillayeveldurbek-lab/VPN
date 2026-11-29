@@ -43,10 +43,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pingAll()
     }
 
-    fun logout() = viewModelScope.launch { tapp.account.logout() }
+    fun logout() = viewModelScope.launch {
+        tapp.account.logout()
+        _payments.value = emptyList()
+    }
+
+    private val _paymentInfo = kotlinx.coroutines.flow.MutableStateFlow<uz.tulpor.vpn.data.PaymentInfo?>(null)
+    val paymentInfo: StateFlow<uz.tulpor.vpn.data.PaymentInfo?> = _paymentInfo
+    private val _paymentInfoFailed = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val paymentInfoFailed: StateFlow<Boolean> = _paymentInfoFailed
+    private val _payments = kotlinx.coroutines.flow.MutableStateFlow<List<uz.tulpor.vpn.data.Payment>>(emptyList())
+    val payments: StateFlow<List<uz.tulpor.vpn.data.Payment>> = _payments
+
+    fun loadPaymentInfo() = viewModelScope.launch {
+        _paymentInfoFailed.value = false
+        runCatching { tapp.account.plans() }
+            .onSuccess { _paymentInfo.value = it }
+            .onFailure { if (_paymentInfo.value == null) _paymentInfoFailed.value = true }
+        _payments.value = tapp.account.payments()
+    }
+
+    suspend fun submitPayment(planId: String, jpeg: ByteArray) {
+        tapp.account.submitPayment(planId, jpeg)
+        _payments.value = tapp.account.payments()
+    }
 
     /** Refreshes plan and personal servers (called when the app comes to the foreground). */
-    fun refreshAccount() = viewModelScope.launch { tapp.account.refresh() }
+    fun refreshAccount() = viewModelScope.launch {
+        tapp.account.refresh()
+        if (accountEnabled) _payments.value = tapp.account.payments()
+    }
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages

@@ -54,6 +54,17 @@ Brauzer ogohlantirsa: **Advanced → Proceed**, yoki sahifada `thisisunsafe` deb
 6. **SMTP kaliti muddati:** 1 yil (keyingi muddat: 29.11.2027), yoki 90 kun ishlatilmasa bekor bo'ladi. Kodlar kelmay qolsa, Brevo → SMTP & API → yangi kalit yarating, `TULPOR_SMTP_PASS` ga yozing va backend'ni qayta ishga tushiring.
 7. Jo'natuvchi: `Tulpor VPN <tulporvpn@gmail.com>`. Gmail manzil Brevo'da "freemail" deb ogohlantiriladi: xatlar spamga tushishi mumkin. Ishonchli yetkazish uchun o'z domeningizni olib, Brevo'da tasdiqlang (Senders, domains → Domains).
 
+### To'lovlar (karta orqali + chek)
+| Vazifa | Buyruq |
+|---|---|
+| Karta, tariflar, xabar emaili | `curl -fsSL …/install.sh \| sudo bash -s payment` |
+| Hozirgi sozlamalar | `grep -E "PAY_\|PLANS\|ADMIN_EMAIL" /etc/tulpor/backend.env` |
+
+- Tariflar formati: `kun:narx`, vergul bilan. Masalan `30:25000,90:65000,365:180000`.
+- Foydalanuvchi ilovada tarif tanlaydi, kartaga pul o'tkazadi va chek rasmini yuklaydi.
+- Admin panel → **To'lovlar**: chekni ko'rib, **Tasdiqlash** (obuna avtomatik uzayadi) yoki **Rad etish** (sababi bilan) ni bosasiz. Foydalanuvchiga email boradi.
+- Chek rasmlari serverda saqlanadi: `/var/lib/tulpor/receipts/`.
+
 ## 4. Ilova
 - Telefonda boshqa VPN yoqilgan bo'lsa, Tulpor ulanmaydi: Sozlamalar → VPN → boshqa ilova → "Doimiy VPN"ni o'chiring.
 - Muammo bo'lsa: Tulpor → Sozlamalar → Ulanish jurnali → Ulashish.

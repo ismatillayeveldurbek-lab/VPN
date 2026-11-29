@@ -67,6 +67,7 @@ object Routes {
     const val LOG = "log"
     const val SCAN = "scan"
     const val ACCOUNT = "account"
+    const val PAY = "pay/{plan}"
 }
 
 @Composable
@@ -160,8 +161,11 @@ fun TulporRoot(
                     exitTransition = { fadeOut(tween(150)) },
                     popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
                 ) {
+                    val payments by vm.payments.collectAsStateWithLifecycle()
                     uz.tulpor.vpn.ui.settings.AccountScreen(
                         account = account,
+                        payments = payments,
+                        onRenew = { nav.navigate(Routes.PREMIUM) },
                         onRequestCode = { vm.requestLoginCode(it) },
                         onVerify = { e, c -> vm.verifyLogin(e, c) },
                         onLogout = { vm.logout() },
@@ -192,7 +196,38 @@ fun TulporRoot(
                     Routes.PREMIUM,
                     enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Up, tween(420)) + fadeIn(tween(300)) },
                     popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Down, tween(350)) + fadeOut(tween(250)) },
-                ) { PremiumScreen(onClose = { nav.popBackStack() }) }
+                ) {
+                    val info by vm.paymentInfo.collectAsStateWithLifecycle()
+                    val failed by vm.paymentInfoFailed.collectAsStateWithLifecycle()
+                    val payments by vm.payments.collectAsStateWithLifecycle()
+                    LaunchedEffect(Unit) { vm.loadPaymentInfo() }
+                    PremiumScreen(
+                        info = info, loadFailed = failed || !vm.accountEnabled, signedIn = account != null,
+                        lastPayment = payments.firstOrNull(),
+                        onContinue = { plan -> nav.navigate("pay/${plan.id}") },
+                        onSignIn = { nav.navigate(Routes.ACCOUNT) },
+                        onRetry = { vm.loadPaymentInfo() },
+                        onClose = { nav.popBackStack() },
+                    )
+                }
+                composable(
+                    Routes.PAY,
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(350)) + fadeIn(tween(250)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(300)) + fadeOut(tween(250)) },
+                ) { entry ->
+                    val info by vm.paymentInfo.collectAsStateWithLifecycle()
+                    val plan = info?.plans?.firstOrNull { it.id == entry.arguments?.getString("plan") }
+                    if (info != null && plan != null) {
+                        uz.tulpor.vpn.ui.premium.PaymentScreen(
+                            plan = plan, info = info!!,
+                            onSubmit = { id, jpeg -> vm.submitPayment(id, jpeg) },
+                            onDone = { nav.popBackStack(Routes.HOME, inclusive = false) },
+                            onBack = { nav.popBackStack() },
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { nav.popBackStack() }
+                    }
+                }
             }
 
             val tabs = listOf(Routes.HOME, Routes.SERVERS, Routes.SETTINGS)

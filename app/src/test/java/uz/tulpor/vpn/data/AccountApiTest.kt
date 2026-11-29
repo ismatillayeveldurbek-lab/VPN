@@ -33,6 +33,8 @@ class AccountApiTest {
         "TULPOR_ADMIN_PASSWORD" to "test-admin-pass-1",
         "TULPOR_SERVER_ENV" to File(dir, "tulpor.env").path,
         "TULPOR_XRAY_API" to "127.0.0.1:1", // no Xray here; the backend logs and carries on
+        "TULPOR_PAY_CARD" to "8600 1234 5678 9012",
+        "TULPOR_PAY_HOLDER" to "ELDURBEK I.",
     )
 
     @Before fun start() {
@@ -104,5 +106,31 @@ class AccountApiTest {
             // expected: certificate pin mismatch
         }
         Unit
+    }
+
+    @Test fun paymentFlow() = runBlocking {
+        val api = AccountApi("https://127.0.0.1:$port", pin())
+        val info = api.plans()
+        assertTrue(info.enabled)
+        assertEquals("8600 1234 5678 9012", info.card)
+        assertEquals(listOf(30, 365), info.plans.map { it.days })
+
+        api.requestCode("buyer@example.com")
+        val code = Regex("LOGIN CODE for buyer@example.com: (\\d{6})").find(log.readText())!!.groupValues[1]
+        val (token, _) = api.verify("buyer@example.com", code)
+
+        // A real JPEG, as the app produces after downscaling the picked receipt.
+        val jpeg = java.util.Base64.getDecoder().decode("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDgKKKK+eP2EKKKKACiiigAooooA//Z")
+        val p = api.submitPayment(token, "d30", jpeg)
+        assertTrue(p.pending)
+        assertEquals(25000, p.amount)
+        assertEquals(listOf(p.id), api.payments(token).map { it.id })
+
+        try {
+            api.submitPayment(token, "d30", "not an image at all, just some text padding padding padding padding padding padding padding".toByteArray())
+            fail("text accepted as receipt")
+        } catch (e: AccountException) {
+            assertEquals("not_an_image", e.code)
+        }
     }
 }
