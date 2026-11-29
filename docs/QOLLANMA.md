@@ -26,6 +26,7 @@ ssh root@SERVER_IP
 |---|---|
 | O'rnatish / yangilash | `curl -fsSL …/install.sh \| sudo bash -s backend` |
 | Admin parolini ko'rish | `grep ADMIN_PASSWORD /etc/tulpor/backend.env` |
+| Admin parolini almashtirish | `sed -i "s\|^TULPOR_ADMIN_PASSWORD=.*\|TULPOR_ADMIN_PASSWORD=\"$(openssl rand -hex 12)\"\|" /etc/tulpor/backend.env && systemctl restart tulpor-backend` |
 | Kirish kodlarini ko'rish (email ulanmaguncha) | `journalctl -u tulpor-backend -n 20 \| grep "LOGIN CODE"` |
 | Holati | `systemctl status tulpor-backend --no-pager` |
 | Qayta ishga tushirish | `systemctl restart tulpor-backend` |
@@ -39,15 +40,15 @@ Brauzer ogohlantirsa: **Advanced → Proceed**, yoki sahifada `thisisunsafe` deb
 ### Email (Brevo) orqali kirish kodlari
 1. brevo.com: Settings → Senders → jo'natuvchi emailni tasdiqlash.
 2. Settings → SMTP & API → SMTP: Login va yangi SMTP kalit (kalit bir marta ko'rsatiladi).
-3. Serverda `nano /etc/tulpor/backend.env`:
+3. Serverda (buyruqlarni bittadan bajaring; kalit ekranda ko'rinmaydi va tarixga yozilmaydi):
+   ```bash
+   read -p "Brevo login: " U
+   read -s -p "SMTP kalit: " K; echo
+   sed -i -e 's|^TULPOR_SMTP_HOST=.*|TULPOR_SMTP_HOST="smtp-relay.brevo.com"|' -e "s|^TULPOR_SMTP_USER=.*|TULPOR_SMTP_USER=\"$U\"|" -e "s|^TULPOR_SMTP_PASS=.*|TULPOR_SMTP_PASS=\"$K\"|" -e 's|^TULPOR_SMTP_FROM=.*|TULPOR_SMTP_FROM="tulporvpn@gmail.com"|' /etc/tulpor/backend.env
+   grep SMTP_PASS /etc/tulpor/backend.env | awk -F'"' '{print "Kalit uzunligi:", length($2)}'
+   systemctl restart tulpor-backend
    ```
-   TULPOR_SMTP_HOST="smtp-relay.brevo.com"
-   TULPOR_SMTP_PORT="587"
-   TULPOR_SMTP_USER="<Brevo login>"
-   TULPOR_SMTP_PASS="<SMTP kalit>"
-   TULPOR_SMTP_FROM="<tasdiqlangan email>"
-   ```
-   Saqlash: Ctrl+O, Enter. Chiqish: Ctrl+X. Keyin: `systemctl restart tulpor-backend`.
+   Kalit uzunligi ~90 bo'lishi kerak (0 bo'lsa, kalit yozilmagan).
 4. Kod kelmasa: `journalctl -u tulpor-backend -n 20 --no-pager | grep -i "send code"`. Agar `timeout` chiqsa, portni `2525` qilib ko'ring.
 5. Brevo bepul tarifi: kuniga 300 ta xat.
 6. **SMTP kaliti muddati:** 1 yil (keyingi muddat: 29.11.2027), yoki 90 kun ishlatilmasa bekor bo'ladi. Kodlar kelmay qolsa, Brevo → SMTP & API → yangi kalit yarating, `TULPOR_SMTP_PASS` ga yozing va backend'ni qayta ishga tushiring.
@@ -57,3 +58,7 @@ Brauzer ogohlantirsa: **Advanced → Proceed**, yoki sahifada `thisisunsafe` deb
 - Telefonda boshqa VPN yoqilgan bo'lsa, Tulpor ulanmaydi: Sozlamalar → VPN → boshqa ilova → "Doimiy VPN"ni o'chiring.
 - Muammo bo'lsa: Tulpor → Sozlamalar → Ulanish jurnali → Ulashish.
 - **Imzo kaliti** (`tulpor-release.jks` va `keystore.properties`) faqat sizda saqlanadi. U yo'qolsa, ilovaning yangi versiyasini eski versiya ustidan o'rnatib bo'lmaydi.
+
+## 5. Xavfsizlik qoidalari
+- Parollar, SMTP kaliti, `vless://` havolalar va imzo kalitini **hech kimga yubormang**, ekran rasmlarida ham ko'rinmasin.
+- Biror maxfiy narsa oshkor bo'lsa, darhol almashtiring: SMTP kalit (Brevo'da o'chirib, yangisini yarating), admin parol (yuqoridagi buyruq), server paroli (Contabo panel).
