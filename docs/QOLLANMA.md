@@ -26,6 +26,7 @@ ssh root@SERVER_IP
 | Vazifa | Buyruq |
 |---|---|
 | O'rnatish / yangilash | `curl -fsSL …/install.sh \| sudo bash -s backend` |
+| Faqat obunachilar ulansin (doimiy havolalarni o'chirish) | `curl -fsSL …/install.sh \| sudo bash -s lock` |
 | Admin parolini ko'rish | `grep ADMIN_PASSWORD /etc/tulpor/backend.env` |
 | Admin parolini almashtirish | `sed -i "s\|^TULPOR_ADMIN_PASSWORD=.*\|TULPOR_ADMIN_PASSWORD=\"$(openssl rand -hex 12)\"\|" /etc/tulpor/backend.env && systemctl restart tulpor-backend` |
 | Kirish kodlarini ko'rish (email ulanmaguncha) | `journalctl -u tulpor-backend -n 20 \| grep "LOGIN CODE"` |

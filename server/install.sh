@@ -15,6 +15,8 @@
 #            install.sh add-user   add another user (device) and print its link
 #            install.sh backend    install the account backend (email login, admin panel)
 #            install.sh payment    set the card, plans and admin email for receipt payments
+#            install.sh lock       remove the fixed links made by install/add-user: only users
+#                                  with an active subscription (managed by the backend) connect
 set -euo pipefail
 
 MODE="${MODE:-xhttp}"
@@ -201,6 +203,22 @@ cmd_add_user() {
   show_link "$(link_for "$id" "$NAME-$(echo "$UUIDS" | wc -w)")"
 }
 
+cmd_lock() {
+  need_root; load_state
+  [ -f "$BACKEND_ENV" ] || { red "Avval backend'ni o'rnating: install.sh backend"; exit 1; }
+  local n; n="$(echo "$UUIDS" | wc -w)"
+  UUIDS=""
+  write_config
+  "$XRAY" run -test -c "$CONF_DIR/config.json" >/dev/null || { red "Konfiguratsiya xato"; exit 1; }
+  save_state
+  if [ "$DRY_RUN" != 1 ]; then
+    restart_xray
+    # Xray forgot the users the backend added; the backend re-adds active ones on start.
+    systemctl restart tulpor-backend
+  fi
+  green "✅ $n ta doimiy havola o'chirildi. Endi faqat faol obunasi borlar ulana oladi."
+}
+
 BACKEND_BIN=/usr/local/bin/tulpor-backend
 BACKEND_ENV=/etc/tulpor/backend.env
 BACKEND_PORT="${BACKEND_PORT:-8443}"
@@ -367,5 +385,6 @@ case "${1:-install}" in
   add-user) cmd_add_user ;;
   backend) cmd_backend ;;
   payment) cmd_payment ;;
-  *) echo "Usage: $0 [install|link|add-user|backend|payment]"; exit 1 ;;
+  lock) cmd_lock ;;
+  *) echo "Usage: $0 [install|link|add-user|backend|payment|lock]"; exit 1 ;;
 esac
