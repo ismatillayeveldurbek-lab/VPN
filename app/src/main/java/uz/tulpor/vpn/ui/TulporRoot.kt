@@ -107,6 +107,13 @@ fun TulporRoot(
             (end - System.currentTimeMillis()) / 3_600_000L
         }.getOrNull()
     }?.takeIf { it in 0..72 }
+    val premiumDaysLeft = account?.takeIf { it.active }?.let { a ->
+        runCatching {
+            val end = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(a.expiresAt)!!.time
+            ((end - System.currentTimeMillis() + 86_399_999L) / 86_400_000L).toInt().coerceAtLeast(0)
+        }.getOrNull()
+    }
 
     LaunchedEffect(Unit) {
         vm.messages.collect {
@@ -153,6 +160,8 @@ fun TulporRoot(
                         onOpenServers = { if (!active) nav.navigate(Routes.PREMIUM) else nav.navigateTab(Routes.SERVERS) },
                         onOpenPremium = { nav.navigate(Routes.PREMIUM) },
                         endsInHours = endsInHours,
+                        premiumDaysLeft = if (vm.accountEnabled) premiumDaysLeft else null,
+                        onOpenAccount = { nav.navigate(Routes.ACCOUNT) },
                     )
                 }
                 composable(Routes.SERVERS) {

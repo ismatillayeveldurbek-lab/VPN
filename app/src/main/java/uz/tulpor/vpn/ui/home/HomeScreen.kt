@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -113,6 +114,9 @@ fun HomeScreen(
     active: Boolean = true,
     /** Hours of subscription left when it ends within 3 days, else null. */
     endsInHours: Long? = null,
+    /** Days of subscription left while it is active (shown on the badge), else null. */
+    premiumDaysLeft: Int? = null,
+    onOpenAccount: () -> Unit = onOpenPremium,
 ) {
     val connected = status is VpnStatus.Connected
     val busy = status is VpnStatus.Connecting || status is VpnStatus.Disconnecting
@@ -125,7 +129,7 @@ fun HomeScreen(
             .padding(bottom = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TopBar(onOpenPremium)
+        TopBar(premiumDaysLeft, if (premiumDaysLeft != null) onOpenAccount else onOpenPremium)
         StatusLine(connected, busy)
         Spacer(Modifier.height(4.dp))
         AnimatedContent(
@@ -222,7 +226,7 @@ private fun ExpiryBanner(hours: Long, onRenew: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(onOpenPremium: () -> Unit) {
+private fun TopBar(daysLeft: Int?, onClick: () -> Unit) {
     // The logo gently floats; the Premium pill has a slow gold shimmer.
     val inf = rememberMotionTransition("top")
     val float by inf.loop(-2f, 2f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "f", rest = 0f)
@@ -236,9 +240,29 @@ private fun TopBar(onOpenPremium: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Text("Tulpor", style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp))
         Spacer(Modifier.weight(1f))
+        AnimatedContent(daysLeft != null, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "badge") { premium ->
+        if (premium) {
+            // Subscribed: a calm glass badge with the days left instead of the "buy" button.
+            Row(
+                Modifier
+                    .bouncyClickable(CircleShape, onClick = onClick)
+                    .glass(CircleShape, selected = true)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Verified, null, tint = TulporColors.Gold, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(stringResource(R.string.premium), color = TulporColors.GoldLight, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                Text(
+                    " · " + stringResource(R.string.days_left_short, daysLeft ?: 0),
+                    color = TulporColors.Text2, fontSize = 12.sp, maxLines = 1,
+                )
+            }
+            return@AnimatedContent
+        }
         Row(
             Modifier
-                .bouncyClickable(CircleShape, onClick = onOpenPremium)
+                .bouncyClickable(CircleShape, onClick = onClick)
                 .clip(CircleShape)
                 .background(GoldBrush)
                 .drawWithContent {
@@ -251,6 +275,7 @@ private fun TopBar(onOpenPremium: () -> Unit) {
             Icon(Icons.Rounded.WorkspacePremium, null, tint = TulporColors.OnGold, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.premium), color = TulporColors.OnGold, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+        }
         }
     }
 }

@@ -51,7 +51,6 @@
     <string name="premium_f1">Reklamasiz</string>
     <string name="premium_f2">Barcha serverlar</string>
     <string name="premium_f3">Maksimal tezlik, vaqt cheklovisiz</string>
-    <string name="premium_f4">5 ta qurilmagacha</string>
     <string name="plan_month">1 oy</string>
     <string name="plan_month_sub">Har oy to\'lanadi</string>
     <string name="plan_year">12 oy</string>
@@ -331,4 +330,5 @@
     <string name="admin_promo_disable">O\'chirish</string>
     <string name="admin_promo_enable">Yoqish</string>
     <string name="admin_promo_delete">Yo\'q qilish</string>
+    <string name="days_left_short">%d kun</string>
 </resources>

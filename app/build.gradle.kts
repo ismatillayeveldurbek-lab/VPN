@@ -21,8 +21,8 @@ android {
         applicationId = "uz.tulpor.vpn"
         minSdk = 24
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.8.0"
+        versionCode = 14
+        versionName = "1.8.1"
 
         // Account backend (backend/). Set in ~/.gradle/gradle.properties or with -P:
         //   tulpor.apiUrl=https://<server-ip>:8443   tulpor.apiPin=sha256/...

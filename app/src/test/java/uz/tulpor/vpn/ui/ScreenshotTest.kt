@@ -263,7 +263,7 @@ class ScreenshotTest {
 
     @Test fun home_expiring() = shot("home_expiring") {
         Frame(Glow.Default, "home") {
-            HomeScreen(VpnStatus.Disconnected, Traffic(), null, null, true, {}, {}, {}, endsInHours = 40)
+            HomeScreen(VpnStatus.Disconnected, Traffic(), null, null, true, {}, {}, {}, endsInHours = 40, premiumDaysLeft = 2)
         }
     }
 

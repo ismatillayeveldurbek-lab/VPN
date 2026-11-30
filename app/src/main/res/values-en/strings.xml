@@ -50,7 +50,6 @@
     <string name="premium_f1">No ads</string>
     <string name="premium_f2">All servers</string>
     <string name="premium_f3">Max speed, no time limits</string>
-    <string name="premium_f4">Up to 5 devices</string>
     <string name="plan_month">1 month</string>
     <string name="plan_month_sub">Billed monthly</string>
     <string name="plan_year">12 months</string>
@@ -330,4 +329,5 @@
     <string name="admin_promo_disable">Turn off</string>
     <string name="admin_promo_enable">Turn on</string>
     <string name="admin_promo_delete">Delete</string>
+    <string name="days_left_short">%d days</string>
 </resources>
