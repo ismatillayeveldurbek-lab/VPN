@@ -15,6 +15,7 @@
 #            install.sh add-user   add another user (device) and print its link
 #            install.sh backend    install the account backend (email login, admin panel)
 #            install.sh payment    set the card, plans and admin email for receipt payments
+#            install.sh backup     save the database, receipts and settings to /root/tulpor-backups
 #            install.sh lock       remove the fixed links made by install/add-user: only users
 #                                  with an active subscription (managed by the backend) connect
 set -euo pipefail
@@ -219,6 +220,22 @@ cmd_lock() {
   green "✅ $n ta doimiy havola o'chirildi. Endi faqat faol obunasi borlar ulana oladi."
 }
 
+cmd_backup() {
+  need_root
+  local dir=/root/tulpor-backups file
+  mkdir -p "$dir"; chmod 700 "$dir"
+  file="$dir/tulpor-$(date +%Y-%m-%d_%H%M).tar.gz"
+  # Stop the backend for a moment so the database is copied in a consistent state.
+  systemctl stop tulpor-backend 2>/dev/null || true
+  tar czf "$file" -C / var/lib/tulpor etc/tulpor "${CONF_DIR#/}" 2>/dev/null || tar czf "$file" -C / var/lib/tulpor etc/tulpor
+  systemctl start tulpor-backend 2>/dev/null || true
+  chmod 600 "$file"
+  ls -1t "$dir"/tulpor-*.tar.gz | tail -n +11 | xargs -r rm -f   # keep the last 10
+  green "✅ Zaxira nusxa: $file ($(du -h "$file" | cut -f1))"
+  echo "Kompyuterga yuklab olish (kompyuterdagi cmd oynasida):"
+  gold "  scp root@$(. "$STATE" 2>/dev/null; echo "${SERVER_IP:-SERVER-IP}"):$file ."
+}
+
 BACKEND_BIN=/usr/local/bin/tulpor-backend
 BACKEND_ENV=/etc/tulpor/backend.env
 BACKEND_PORT="${BACKEND_PORT:-8443}"
@@ -388,5 +405,6 @@ case "${1:-install}" in
   backend) cmd_backend ;;
   payment) cmd_payment ;;
   lock) cmd_lock ;;
-  *) echo "Usage: $0 [install|link|add-user|backend|payment|lock]"; exit 1 ;;
+  backup) cmd_backup ;;
+  *) echo "Usage: $0 [install|link|add-user|backend|payment|lock|backup]"; exit 1 ;;
 esac

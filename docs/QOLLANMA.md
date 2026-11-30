@@ -108,6 +108,25 @@ Fayl serverda: `/var/lib/tulpor/release/`.
 ### Bepul foydalanish yo'q
 VPN faqat faol obunasi borlarga ishlaydi. Yangi foydalanuvchiga bepul kunlar berilmasligi uchun Admin panel → Sozlamalar → **Sinov muddati = 0**.
 
+### Ma'lumotlar qayerda saqlanadi va zaxira nusxa
+Hamma ma'lumot **o'zingizning serveringizda** (Contabo):
+| Joy | Nima bor |
+|---|---|
+| `/var/lib/tulpor/tulpor.db` | Foydalanuvchilar, emaillar, obuna muddatlari, qurilmalar, to'lovlar, promo-kodlar, sozlamalar |
+| `/var/lib/tulpor/receipts/` | Chek rasmlari |
+| `/var/lib/tulpor/release/` | E'lon qilingan APK |
+| `/etc/tulpor/backend.env` | Admin paroli, SMTP kaliti (maxfiy!) |
+| `/usr/local/etc/xray/` | VPN (Xray) sozlamasi va kalitlari |
+
+Zaxira nusxa olish (serverda) va kompyuterga yuklab olish (kompyuterdagi cmd oynasida):
+```bash
+curl -fsSL https://raw.githubusercontent.com/ismatillayeveldurbek-lab/VPN/feature/android-app/server/install.sh | sudo bash -s backup
+```
+```bash
+scp root@<server-IP>:/root/tulpor-backups/<fayl-nomi>.tar.gz .
+```
+Zaxira faylida parollar bor: uni hech kimga bermang. Haftada bir marta olib turing.
+
 ## 4. Ilova
 - Ilova ochilganda avval email bilan kirish so'raladi, keyin asosiy ekran ochiladi. Serverlar hisobga avtomatik beriladi (qo'lda kiritish yo'q).
 - Telefonda boshqa VPN yoqilgan bo'lsa, Tulpor ulanmaydi: Sozlamalar → VPN → boshqa ilova → "Doimiy VPN"ni o'chiring.

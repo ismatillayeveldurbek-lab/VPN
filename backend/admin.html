@@ -192,7 +192,15 @@ const fmt = iso => new Date(iso).toLocaleString('uz-UZ', {year:'numeric', month:
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2200); }
 
 async function api(path, opts={}){
-  const res = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  let res;
+  try{
+    res = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  }catch(_){
+    // Server restarting (a few seconds) or the connection dropped: try once more.
+    await new Promise(r=>setTimeout(r,2000));
+    try{ res = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts}); }
+    catch(_){ throw new Error('serverga ulanib bo\'lmadi. Internetni tekshiring va sahifani yangilang (F5)'); }
+  }
   const body = await res.json().catch(()=>({}));
   if(!res.ok) throw new Error(body.error || res.statusText);
   return body;
