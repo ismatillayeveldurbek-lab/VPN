@@ -32,8 +32,8 @@ func newTestApp(t *testing.T) (*App, *captureMailer, *httptest.Server) {
 	mail := &captureMailer{codes: map[string]string{}}
 	app := &App{
 		cfg: Config{AdminPassword: "admin-secret-123", TrialDays: 0, CodeTTL: 10 * time.Minute, DataDir: t.TempDir(),
-			AdminEmail: "boss@example.com",
-			Payment:    PaymentConfig{Card: "8600 1234 5678 9012", Holder: "ELDURBEK I.", Currency: "so'm", Plans: plans}},
+			AdminEmail: "boss@example.com", ReferralDays: 7, DeviceLimit: 3,
+			Payment: PaymentConfig{Card: "8600 1234 5678 9012", Holder: "ELDURBEK I.", Currency: "so'm", Plans: plans}},
 		store: store, xray: xr, mailer: mail, now: time.Now, limit: newIPLimiter(100, time.Hour),
 		server: ServerInfo{Name: "DE", IP: "127.0.0.1", Port: "443", PublicKey: "k", SNI: "s", ShortID: "1", Mode: "xhttp", XPath: "/p"},
 	}
@@ -98,7 +98,7 @@ func TestPaymentFlow(t *testing.T) {
 
 	// Sign in (trial 0 days -> no access yet).
 	u, _, _ := app.store.UpsertUser("pay@example.com", 0, time.Now())
-	token, _ := app.store.NewSession(u.ID, time.Now())
+	token, _, _ := app.store.NewSession(u.ID, "test", time.Now())
 
 	// Uploading requires a session, a known plan and a real image.
 	if code, _ := do("POST", "/api/payments?plan=d30", "", bytes.NewReader(pngBytes(t)), "image/png", false); code != 401 {

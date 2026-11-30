@@ -74,7 +74,9 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	go xr.SyncLoop(ctx, store, time.Minute)
+	go app.SyncLoop(ctx, time.Minute)
+	go app.ReminderLoop(ctx, 30*time.Minute)
+	app.servePublic(ctx)
 
 	srv := &http.Server{
 		Addr:              cfg.Listen,

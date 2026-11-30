@@ -69,6 +69,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 	if err := s.migrateSettings(); err != nil {
 		return nil, err
 	}
+	if err := s.migrateSessions(); err != nil {
+		return nil, err
+	}
+	if err := s.migrateGrowth(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -250,27 +256,5 @@ func (s *Store) CheckCode(email, code string, now time.Time) error {
 		return errBadCode
 	}
 	_, err = s.db.Exec(`DELETE FROM login_codes WHERE email = ?`, email)
-	return err
-}
-
-// --- sessions ---------------------------------------------------------------------
-
-func (s *Store) NewSession(userID int64, now time.Time) (string, error) {
-	var b [32]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	token := hex.EncodeToString(b[:])
-	_, err := s.db.Exec(`INSERT INTO sessions (token_hash, user_id, created_at) VALUES (?, ?, ?)`, hashHex(token), userID, now.Unix())
-	return token, err
-}
-
-func (s *Store) SessionUser(token string) (User, error) {
-	return scanUser(s.db.QueryRow(`SELECT u.id, u.email, u.uuid, u.created_at, u.expires_at, u.blocked, u.last_seen, u.note
-		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, hashHex(token)))
-}
-
-func (s *Store) DeleteSession(token string) error {
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, hashHex(token))
 	return err
 }

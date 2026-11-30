@@ -111,9 +111,9 @@ func TestAdminFromApp(t *testing.T) {
 		return out
 	}
 	boss, _, _ := app.store.UpsertUser("Boss@Example.com", 30, time.Now())
-	bossTok, _ := app.store.NewSession(boss.ID, time.Now())
+	bossTok, _, _ := app.store.NewSession(boss.ID, "test", time.Now())
 	user, _, _ := app.store.UpsertUser("user@example.com", 30, time.Now())
-	userTok, _ := app.store.NewSession(user.ID, time.Now())
+	userTok, _, _ := app.store.NewSession(user.ID, "test", time.Now())
 
 	if me(bossTok)["admin"] != true || me(userTok)["admin"] != false {
 		t.Fatal("admin flag wrong in /api/me")

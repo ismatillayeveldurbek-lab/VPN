@@ -268,6 +268,7 @@ TULPOR_PAY_CARD=""
 TULPOR_PAY_HOLDER=""
 TULPOR_PLANS="30:25000,365:180000"
 TULPOR_ADMIN_EMAIL=""
+TULPOR_PAY_CURRENCY="rubl"
 ENV
   fi
 
@@ -292,6 +293,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 UNIT
   open_port "$BACKEND_PORT"
+  open_port 80   # download page: http://<server-ip>/
   systemctl daemon-reload
   systemctl enable --now tulpor-backend >/dev/null 2>&1
   systemctl restart tulpor-backend

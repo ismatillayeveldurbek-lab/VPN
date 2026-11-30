@@ -15,14 +15,51 @@ import (
 // Live holds settings the admin can change at runtime from the panel. Values saved in
 // the database override the environment defaults and take effect immediately.
 type Live struct {
-	mu         sync.RWMutex
-	pay        PaymentConfig
-	trialDays  int
-	adminEmail string
+	mu           sync.RWMutex
+	pay          PaymentConfig
+	trialDays    int
+	adminEmail   string
+	support      string
+	deviceLimit  int
+	referralDays int
 }
 
 func newLive(c Config) *Live {
-	return &Live{pay: c.Payment, trialDays: c.TrialDays, adminEmail: c.AdminEmail}
+	l := &Live{pay: c.Payment, trialDays: c.TrialDays, adminEmail: c.AdminEmail, support: c.Support,
+		deviceLimit: c.DeviceLimit, referralDays: c.ReferralDays}
+	if l.deviceLimit < 1 {
+		l.deviceLimit = 3
+	}
+	return l
+}
+
+func (l *Live) supportName() string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.support
+}
+
+func (l *Live) devices() int {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.deviceLimit
+}
+
+func (l *Live) referral() int {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.referralDays
+}
+
+var supportRe = regexp.MustCompile(`^[A-Za-z0-9_]{4,32}$`)
+
+// normSupport accepts "@name", "name", "t.me/name" or "https://t.me/name" and returns "name".
+func normSupport(s string) string {
+	s = strings.TrimSpace(s)
+	for _, p := range []string{"https://", "http://", "t.me/", "telegram.me/", "@"} {
+		s = strings.TrimPrefix(s, p)
+	}
+	return strings.Trim(s, "/")
 }
 
 func (l *Live) payment() PaymentConfig {
@@ -128,6 +165,22 @@ func (l *Live) apply(kv map[string]string) error {
 	if v, ok := kv["admin_email"]; ok {
 		l.adminEmail = v
 	}
+	if v, ok := kv["currency"]; ok && v != "" {
+		l.pay.Currency = v
+	}
+	if v, ok := kv["support"]; ok {
+		l.support = v
+	}
+	if v, ok := kv["device_limit"]; ok {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			l.deviceLimit = n
+		}
+	}
+	if v, ok := kv["referral_days"]; ok {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			l.referralDays = n
+		}
+	}
 	return nil
 }
 
@@ -140,6 +193,10 @@ type settingsDTO struct {
 	Plans      []Plan `json:"plans"`
 	TrialDays  int    `json:"trialDays"`
 	AdminEmail string `json:"adminEmail"`
+	// Pointers: older apps do not send these fields, which must then stay unchanged.
+	Support      *string `json:"support,omitempty"`
+	DeviceLimit  *int    `json:"deviceLimit,omitempty"`
+	ReferralDays *int    `json:"referralDays,omitempty"`
 }
 
 var cardRe = regexp.MustCompile(`^[0-9 ]+$`)
@@ -176,10 +233,36 @@ func (in settingsDTO) validate() (map[string]string, error) {
 	if email != "" && !emailRe.MatchString(email) {
 		return nil, errors.New("invalid_email")
 	}
-	return map[string]string{
+	kv := map[string]string{
 		"pay_card": card, "pay_holder": holder, "plans": strings.Join(parts, ","),
 		"trial_days": strconv.Itoa(in.TrialDays), "admin_email": email,
-	}, nil
+	}
+	if cur := strings.TrimSpace(in.Currency); cur != "" {
+		if len([]rune(cur)) > 12 || strings.ContainsAny(cur, "\r\n<>") {
+			return nil, errors.New("invalid_currency")
+		}
+		kv["currency"] = cur
+	}
+	if in.Support != nil {
+		sup := normSupport(*in.Support)
+		if sup != "" && !supportRe.MatchString(sup) {
+			return nil, errors.New("invalid_support")
+		}
+		kv["support"] = sup
+	}
+	if in.DeviceLimit != nil {
+		if *in.DeviceLimit < 1 || *in.DeviceLimit > 20 {
+			return nil, errors.New("invalid_devices")
+		}
+		kv["device_limit"] = strconv.Itoa(*in.DeviceLimit)
+	}
+	if in.ReferralDays != nil {
+		if *in.ReferralDays < 0 || *in.ReferralDays > 365 {
+			return nil, errors.New("invalid_referral")
+		}
+		kv["referral_days"] = strconv.Itoa(*in.ReferralDays)
+	}
+	return kv, nil
 }
 
 func (a *App) settingsRoutes(mux *http.ServeMux) {
@@ -214,5 +297,7 @@ func (a *App) settingsRoutes(mux *http.ServeMux) {
 func (a *App) settingsView() settingsDTO {
 	l := a.settings()
 	p := l.payment()
-	return settingsDTO{Card: p.Card, Holder: p.Holder, Currency: p.Currency, Plans: p.Plans, TrialDays: l.trial(), AdminEmail: l.notifyEmail()}
+	sup, dev, ref := l.supportName(), l.devices(), l.referral()
+	return settingsDTO{Card: p.Card, Holder: p.Holder, Currency: p.Currency, Plans: p.Plans, TrialDays: l.trial(), AdminEmail: l.notifyEmail(),
+		Support: &sup, DeviceLimit: &dev, ReferralDays: &ref}
 }

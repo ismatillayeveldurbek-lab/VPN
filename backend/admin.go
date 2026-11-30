@@ -25,9 +25,15 @@ func (a *App) adminRoutes(mux *http.ServeMux) {
 			return
 		}
 		now := a.now()
+		devices := map[int64]int{}
+		if sessions, err := a.store.Sessions(0); err == nil {
+			for _, s := range sessions {
+				devices[s.UserID]++
+			}
+		}
 		out := make([]map[string]any, 0, len(users))
 		for _, u := range users {
-			out = append(out, map[string]any{"user": u, "active": u.Active(now)})
+			out = append(out, map[string]any{"user": u, "active": u.Active(now), "devices": devices[u.ID]})
 		}
 		writeJSON(w, 200, map[string]any{"users": out, "now": now.UTC().Format(time.RFC3339)})
 	}))
@@ -67,6 +73,12 @@ func (a *App) adminRoutes(mux *http.ServeMux) {
 		if !readJSON(w, r, &in) {
 			return
 		}
+		if in.Blocked {
+			// Blocking signs every device out; take their keys out of Xray too.
+			if sessions, err := a.store.Sessions(id); err == nil {
+				a.revoke(r.Context(), sessions...)
+			}
+		}
 		u, err := a.store.SetBlocked(id, in.Blocked)
 		a.respondUser(w, r, u, err)
 	}))
@@ -83,9 +95,8 @@ func (a *App) adminRoutes(mux *http.ServeMux) {
 		a.respondUser(w, r, u, err)
 	}))
 	mux.HandleFunc("DELETE /admin/api/users/{id}", a.adminUser(func(w http.ResponseWriter, r *http.Request, id int64) {
-		if err := a.xray.Remove(r.Context(), id); err != nil {
-			internal(w, err)
-			return
+		if sessions, err := a.store.Sessions(id); err == nil {
+			a.revoke(r.Context(), sessions...)
 		}
 		if err := a.store.DeleteUser(id); err != nil {
 			internal(w, err)
@@ -108,11 +119,11 @@ func (a *App) respondUser(w http.ResponseWriter, r *http.Request, u User, err er
 	// The change is saved; if Xray is briefly unreachable, the periodic sync applies it
 	// within a minute, so report success instead of an error the admin can't act on.
 	synced := true
-	if err := a.xray.Apply(r.Context(), u, a.now()); err != nil {
+	if err := a.applyUser(r.Context(), u); err != nil {
 		logf("xray apply for user %d (will retry in sync): %v", u.ID, err)
 		synced = false
 	}
-	writeJSON(w, 200, map[string]any{"user": u, "active": u.Active(a.now()), "link": a.link(u), "xraySynced": synced})
+	writeJSON(w, 200, map[string]any{"user": u, "active": u.Active(a.now()), "xraySynced": synced})
 }
 
 // admin allows the web panel (HTTP Basic with the admin password) or the app, when the
@@ -124,7 +135,7 @@ func (a *App) admin(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if t := bearer(r); t != "" {
-			if u, err := a.store.SessionUser(t); err == nil && a.isAdmin(u) {
+			if u, _, err := a.store.SessionUser(t); err == nil && a.isAdmin(u) {
 				next(w, r)
 				return
 			}

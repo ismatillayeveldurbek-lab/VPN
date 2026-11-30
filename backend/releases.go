@@ -73,48 +73,7 @@ func (a *App) releaseRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]any{"available": true, "release": r})
 	})
-	mux.HandleFunc("GET /api/app/download", func(w http.ResponseWriter, r *http.Request) {
-		f, err := os.Open(a.releaseAPK())
-		if errors.Is(err, os.ErrNotExist) {
-			writeErr(w, 404, "no_release")
-			return
-		}
-		if err != nil {
-			internal(w, err)
-			return
-		}
-		defer f.Close()
-		st, _ := f.Stat()
-		// A large file on a slow phone connection needs more than the server-wide timeout.
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(30 * time.Minute))
-		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
-		w.Header().Set("Content-Disposition", `attachment; filename="TulporVPN.apk"`)
-		http.ServeContent(w, r, "TulporVPN.apk", st.ModTime(), f) // supports Range (resume)
-	})
-
-	// Admin: upload a new APK (raw body). ?notes=...&required=1
-	mux.HandleFunc("POST /admin/api/release", a.admin(a.handleUploadRelease))
-	// Admin: change notes / required flag of the current release.
-	mux.HandleFunc("POST /admin/api/release/meta", a.admin(func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Notes    string
-			Required bool
-		}
-		if !readJSON(w, r, &in) {
-			return
-		}
-		cur, err := a.currentRelease()
-		if err != nil || cur == nil {
-			writeErr(w, 404, "no_release")
-			return
-		}
-		cur.Notes, cur.Required = cleanNotes(in.Notes), in.Required
-		if err := a.saveReleaseMeta(*cur); err != nil {
-			internal(w, err)
-			return
-		}
-		writeJSON(w, 200, map[string]any{"release": cur})
-	}))
+	mux.HandleFunc("GET /api/app/download", a.serveAPK)
 	mux.HandleFunc("GET /admin/api/release", a.admin(func(w http.ResponseWriter, _ *http.Request) {
 		r, err := a.currentRelease()
 		if err != nil {
@@ -123,6 +82,50 @@ func (a *App) releaseRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]any{"release": r})
 	}))
+	mux.HandleFunc("POST /admin/api/release", a.admin(a.handleUploadRelease))
+	mux.HandleFunc("POST /admin/api/release/meta", a.admin(a.handleReleaseMeta))
+}
+
+// serveAPK sends the published APK (also used by the public download page).
+func (a *App) serveAPK(w http.ResponseWriter, r *http.Request) {
+	f, err := os.Open(a.releaseAPK())
+	if errors.Is(err, os.ErrNotExist) {
+		writeErr(w, 404, "no_release")
+		return
+	}
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	defer f.Close()
+	st, _ := f.Stat()
+	// A large file on a slow phone connection needs more than the server-wide timeout.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(30 * time.Minute))
+	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+	w.Header().Set("Content-Disposition", `attachment; filename="TulporVPN.apk"`)
+	http.ServeContent(w, r, "TulporVPN.apk", st.ModTime(), f) // supports Range (resume)
+}
+
+// handleReleaseMeta changes the notes / required flag of the current release.
+func (a *App) handleReleaseMeta(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Notes    string
+		Required bool
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	cur, err := a.currentRelease()
+	if err != nil || cur == nil {
+		writeErr(w, 404, "no_release")
+		return
+	}
+	cur.Notes, cur.Required = cleanNotes(in.Notes), in.Required
+	if err := a.saveReleaseMeta(*cur); err != nil {
+		internal(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"release": cur})
 }
 
 func cleanNotes(s string) string {

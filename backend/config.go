@@ -23,6 +23,10 @@ type Config struct {
 	AdminEmail    string        // optional: notified about new payment receipts
 	Payment       PaymentConfig
 	AppPackage    string // expected package of uploaded APKs (default uz.tulpor.vpn)
+	PublicListen  string // plain-HTTP download page, e.g. ":80"; empty disables it
+	Support       string // Telegram username for support
+	DeviceLimit   int    // devices per account
+	ReferralDays  int    // bonus for inviter and friend when the friend first pays
 }
 
 type SMTPConfig struct {
@@ -62,6 +66,19 @@ func loadConfig() (Config, error) {
 		return c, fmt.Errorf("TULPOR_TRIAL_DAYS must be a non-negative number")
 	}
 	c.TrialDays = days
+	c.PublicListen = env("TULPOR_PUBLIC_LISTEN", ":80")
+	if c.PublicListen == "off" {
+		c.PublicListen = ""
+	}
+	c.Support = normSupport(os.Getenv("TULPOR_SUPPORT"))
+	c.DeviceLimit, _ = strconv.Atoi(env("TULPOR_DEVICE_LIMIT", "3"))
+	if c.DeviceLimit < 1 || c.DeviceLimit > 20 {
+		c.DeviceLimit = 3
+	}
+	c.ReferralDays, _ = strconv.Atoi(env("TULPOR_REFERRAL_DAYS", "7"))
+	if c.ReferralDays < 0 || c.ReferralDays > 365 {
+		c.ReferralDays = 7
+	}
 	if len(c.AdminPassword) < 10 {
 		return c, fmt.Errorf("TULPOR_ADMIN_PASSWORD must be at least 10 characters")
 	}

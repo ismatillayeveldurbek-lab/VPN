@@ -35,8 +35,11 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/auth/request", a.handleRequestCode)
 	mux.HandleFunc("POST /api/auth/verify", a.handleVerify)
-	mux.HandleFunc("GET /api/me", a.auth(a.handleMe))
+	mux.HandleFunc("GET /api/me", a.authS(a.handleMe))
 	mux.HandleFunc("POST /api/logout", a.handleLogout)
+	a.deviceRoutes(mux)
+	a.growthRoutes(mux)
+	a.publicRoutes(mux)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, map[string]any{"ok": true}) })
 	a.adminRoutes(mux)
 	a.paymentRoutes(mux)
@@ -79,7 +82,7 @@ func (a *App) handleRequestCode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Email, Code string }
+	var in struct{ Email, Code, Device string }
 	if !readJSON(w, r, &in) {
 		return
 	}
@@ -107,27 +110,35 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 	if created {
 		log.Printf("new user %s (trial until %s)", u.Email, u.ExpiresAt.Format(time.DateOnly))
 	}
-	if err := a.xray.Apply(r.Context(), u, now); err != nil {
-		log.Printf("xray apply %s: %v", u.Email, err)
-	}
-	token, err := a.store.NewSession(u.ID, now)
+	token, sess, err := a.store.NewSession(u.ID, in.Device, now)
 	if err != nil {
 		internal(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"token": token, "account": a.account(u)})
+	a.enforceDeviceLimit(r.Context(), u.ID)
+	if err := a.applyUser(r.Context(), u); err != nil {
+		log.Printf("xray apply %s: %v", u.Email, err)
+	}
+	writeJSON(w, 200, map[string]any{"token": token, "account": a.account(u, sess)})
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if t := bearer(r); t != "" {
-		_ = a.store.DeleteSession(t)
+		if s, err := a.store.DeleteSession(t); err == nil {
+			a.revoke(r.Context(), s)
+		}
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (a *App) auth(next func(http.ResponseWriter, *http.Request, User)) http.HandlerFunc {
+	return a.authS(func(w http.ResponseWriter, r *http.Request, u User, _ Session) { next(w, r, u) })
+}
+
+// authS is auth that also passes the signed-in device.
+func (a *App) authS(next func(http.ResponseWriter, *http.Request, User, Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		u, err := a.store.SessionUser(bearer(r))
+		u, s, err := a.store.SessionUser(bearer(r))
 		if err != nil {
 			writeErr(w, 401, "unauthorized")
 			return
@@ -136,21 +147,23 @@ func (a *App) auth(next func(http.ResponseWriter, *http.Request, User)) http.Han
 			writeErr(w, 403, "blocked")
 			return
 		}
-		next(w, r, u)
+		next(w, r, u, s)
 	}
 }
 
-func (a *App) handleMe(w http.ResponseWriter, _ *http.Request, u User) {
-	a.store.Touch(u.ID, a.now())
-	writeJSON(w, 200, a.account(u))
+func (a *App) handleMe(w http.ResponseWriter, _ *http.Request, u User, s Session) {
+	now := a.now()
+	a.store.Touch(u.ID, now)
+	a.store.TouchSession(s.ID, now)
+	writeJSON(w, 200, a.account(u, s))
 }
 
-// account is what the app shows: plan state plus the user's personal server link(s).
-func (a *App) account(u User) map[string]any {
+// account is what the app shows: plan state plus this device's personal server link(s).
+func (a *App) account(u User, s Session) map[string]any {
 	active := u.Active(a.now())
 	servers := []map[string]string{}
 	if active {
-		servers = append(servers, map[string]string{"name": a.server.Name, "link": a.link(u)})
+		servers = append(servers, map[string]string{"name": a.server.Name, "link": a.link(s.UUID)})
 	}
 	return map[string]any{
 		"admin":     a.isAdmin(u),
@@ -161,8 +174,8 @@ func (a *App) account(u User) map[string]any {
 	}
 }
 
-// link builds the user's personal vless:// link (same format as server/install.sh).
-func (a *App) link(u User) string {
+// link builds a device's personal vless:// link (same format as server/install.sh).
+func (a *App) link(uuid string) string {
 	s := a.server
 	q := url.Values{}
 	q.Set("encryption", "none")
@@ -183,7 +196,7 @@ func (a *App) link(u User) string {
 	if name == "" {
 		name = "Tulpor"
 	}
-	return fmt.Sprintf("vless://%s@%s?%s#%s", u.UUID, net.JoinHostPort(s.IP, s.Port), q.Encode(), url.PathEscape(name))
+	return fmt.Sprintf("vless://%s@%s?%s#%s", uuid, net.JoinHostPort(s.IP, s.Port), q.Encode(), url.PathEscape(name))
 }
 
 // --- helpers ----------------------------------------------------------------------

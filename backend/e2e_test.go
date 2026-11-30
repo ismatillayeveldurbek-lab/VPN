@@ -256,14 +256,61 @@ func TestBackendEndToEnd(t *testing.T) {
 		t.Fatal("blocked user can still use the tunnel")
 	}
 
-	// --- Sync restores API-added users after an Xray restart (simulated by removing).
+	// --- unblocked: sign in again (blocking signed every device out)
 	call("POST", fmt.Sprintf("/admin/api/users/%d/block", id), "", map[string]bool{"blocked": false}, true)
-	xr.Remove(context.Background(), id)
-	if err := xr.Sync(context.Background(), store, time.Now()); err != nil {
+	login := func(device string) (string, string) {
+		t.Helper()
+		store.db.Exec(`DELETE FROM login_codes`) // skip the one-minute resend gap
+		call("POST", "/api/auth/request", "", map[string]string{"email": "ali@example.com"}, false)
+		code, out := call("POST", "/api/auth/verify", "", map[string]string{"email": "ali@example.com", "code": mail.codes["ali@example.com"], "device": device}, false)
+		if code != 200 {
+			t.Fatalf("login %s: %d %v", device, code, out)
+		}
+		acc := out["account"].(map[string]any)
+		return out["token"].(string), acc["servers"].([]any)[0].(map[string]any)["link"].(string)
+	}
+	tokA, linkA := login("Phone A")
+	if linkA == link {
+		t.Fatal("a new device must get its own key")
+	}
+	if err := fetchThrough(t, linkA, site.URL); err != nil {
+		t.Fatalf("re-signed-in device cannot connect: %v", err)
+	}
+
+	// --- Sync restores keys after an Xray restart (simulated by removing them).
+	sessions, _ := store.Sessions(id)
+	for _, s := range sessions {
+		xr.RemoveKey(context.Background(), s.xrayEmail())
+	}
+	if err := fetchThrough(t, linkA, site.URL); err == nil {
+		t.Fatal("key removal did not take effect")
+	}
+	if err := app.Sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := fetchThrough(t, link, site.URL); err != nil {
-		t.Fatalf("sync did not restore the user: %v", err)
+	if err := fetchThrough(t, linkA, site.URL); err != nil {
+		t.Fatalf("sync did not restore the device: %v", err)
+	}
+
+	// --- device limit (3): a 4th sign-in signs out the least recently used device.
+	login("Phone B")
+	login("Phone C")
+	_, linkD := login("Phone D")
+	if code, _ := call("GET", "/api/me", tokA, nil, false); code != 401 {
+		t.Fatalf("oldest device still signed in past the limit: %d", code)
+	}
+	if err := fetchThrough(t, linkA, site.URL); err == nil {
+		t.Fatal("signed-out device can still use the tunnel")
+	}
+	if err := fetchThrough(t, linkD, site.URL); err != nil {
+		t.Fatalf("newest device cannot connect: %v", err)
+	}
+
+	// --- Sync removes stale keys (e.g. a device deleted while Xray was unreachable).
+	xr.AddKey(context.Background(), "sstale@tulpor", newUUID())
+	app.Sync(context.Background())
+	if have, _ := xr.Emails(context.Background()); have["sstale@tulpor"] || len(have) != 3 {
+		t.Fatalf("sync left wrong keys: %v", have)
 	}
 }
 

@@ -68,6 +68,8 @@ type Payment struct {
 	Amount    int       `json:"amount"`
 	Status    string    `json:"status"` // pending | approved | rejected
 	Note      string    `json:"note"`
+	Promo     string    `json:"promo,omitempty"`
+	BonusDays int       `json:"bonusDays,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	DecidedAt time.Time `json:"decidedAt,omitempty"`
 }
@@ -100,12 +102,12 @@ CREATE INDEX IF NOT EXISTS payments_status ON payments(status, created_at);`)
 	return err
 }
 
-const paymentCols = `p.id, p.user_id, u.email, p.plan_id, p.days, p.amount, p.status, p.note, p.created_at, p.decided_at`
+const paymentCols = `p.id, p.user_id, u.email, p.plan_id, p.days, p.amount, p.status, p.note, p.promo, p.bonus_days, p.created_at, p.decided_at`
 
 func scanPayment(r interface{ Scan(...any) error }) (Payment, error) {
 	var p Payment
 	var created, decided int64
-	err := r.Scan(&p.ID, &p.UserID, &p.Email, &p.PlanID, &p.Days, &p.Amount, &p.Status, &p.Note, &created, &decided)
+	err := r.Scan(&p.ID, &p.UserID, &p.Email, &p.PlanID, &p.Days, &p.Amount, &p.Status, &p.Note, &p.Promo, &p.BonusDays, &created, &decided)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -122,9 +124,10 @@ func (s *Store) CountPending(userID int64) (int, error) {
 	return n, err
 }
 
-func (s *Store) CreatePayment(userID int64, plan Plan, receipt, receiptType string, now time.Time) (Payment, error) {
-	res, err := s.db.Exec(`INSERT INTO payments (user_id, plan_id, days, amount, status, receipt, receipt_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		userID, plan.ID, plan.Days, plan.Price, statusPending, receipt, receiptType, now.Unix())
+// CreatePayment records a receipt for plan at amount (the plan price after any promo).
+func (s *Store) CreatePayment(userID int64, plan Plan, amount int, promo string, bonusDays int, receipt, receiptType string, now time.Time) (Payment, error) {
+	res, err := s.db.Exec(`INSERT INTO payments (user_id, plan_id, days, amount, status, receipt, receipt_type, created_at, promo, bonus_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, plan.ID, plan.Days, amount, statusPending, receipt, receiptType, now.Unix(), promo, bonusDays)
 	if err != nil {
 		return Payment{}, err
 	}
@@ -198,7 +201,10 @@ func (s *Store) DecidePayment(id int64, approve bool, note string, now time.Time
 	}
 	var u User
 	if approve {
-		u, err = s.ExtendUser(p.UserID, p.Days, now)
+		u, err = s.ExtendUser(p.UserID, p.Days+p.BonusDays, now)
+		if err == nil && p.Promo != "" {
+			_, _ = s.db.Exec(`UPDATE promos SET used = used + 1 WHERE code = ?`, p.Promo)
+		}
 	} else {
 		u, err = s.UserByID(p.UserID)
 	}
@@ -270,8 +276,12 @@ func (a *App) paymentRoutes(mux *http.ServeMux) {
 				return
 			}
 			if approve {
-				if err := a.xray.Apply(r.Context(), u, a.now()); err != nil {
+				if err := a.applyUser(r.Context(), u); err != nil {
 					logf("xray apply for user %d (will retry in sync): %v", u.ID, err)
+				}
+				a.rewardReferral(r.Context(), u.ID)
+				if fresh, err := a.store.UserByID(u.ID); err == nil {
+					u = fresh // the referral bonus may have extended it
 				}
 			}
 			go a.notifyDecision(u, p)
@@ -286,7 +296,8 @@ func (a *App) handlePlans(w http.ResponseWriter, _ *http.Request) {
 	pc := a.settings().payment()
 	writeJSON(w, 200, map[string]any{
 		"card": pc.Card, "holder": pc.Holder, "currency": pc.Currency, "plans": pc.Plans,
-		"enabled": pc.Card != "",
+		"enabled": pc.Card != "", "support": a.settings().supportName(), "deviceLimit": a.settings().devices(),
+		"referralDays": a.settings().referral(),
 	})
 }
 
@@ -305,6 +316,15 @@ func (a *App) handleCreatePayment(w http.ResponseWriter, r *http.Request, u User
 	if !ok {
 		writeErr(w, 400, "unknown_plan")
 		return
+	}
+	amount, promoCode, bonus := plan.Price, "", 0
+	if code := r.URL.Query().Get("promo"); code != "" {
+		pr, err := a.checkPromo(u.ID, code)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		amount, promoCode, bonus = pr.price(plan.Price), pr.Code, pr.BonusDays
 	}
 	if n, err := a.store.CountPending(u.ID); err != nil {
 		internal(w, err)
@@ -334,7 +354,7 @@ func (a *App) handleCreatePayment(w http.ResponseWriter, r *http.Request, u User
 		internal(w, err)
 		return
 	}
-	p, err := a.store.CreatePayment(u.ID, plan, name, ctype, a.now())
+	p, err := a.store.CreatePayment(u.ID, plan, amount, promoCode, bonus, name, ctype, a.now())
 	if err != nil {
 		internal(w, err)
 		return

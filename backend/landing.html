@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tulpor VPN</title>
+<link rel="icon" href="/logo.png">
+<style>
+:root{--bg:#0c0924;--text:#f4f1ff;--t2:#c4bce8;--t3:#8f86b8;--gold:#fbbf24;--amber:#f59e0b;--line:rgba(255,255,255,.12);--glass:rgba(255,255,255,.07)}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg);min-height:100vh;
+ background-image:radial-gradient(60% 40% at 10% 0%,#5b2bd6aa,transparent),radial-gradient(50% 35% at 100% 30%,#2a2fb5aa,transparent),radial-gradient(60% 40% at 50% 100%,#8a3b1a66,transparent)}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;align-items:center;gap:10px}
+header img{width:40px;height:40px}
+header b{font-size:20px;flex:1}
+.lang{display:flex;gap:4px;background:var(--glass);border:1px solid var(--line);border-radius:99px;padding:3px}
+.lang button{background:none;border:0;color:var(--t2);padding:6px 12px;border-radius:99px;font:inherit;font-size:13px;cursor:pointer}
+.lang button.on{background:linear-gradient(90deg,#fde68a,var(--amber));color:#2a1a00;font-weight:600}
+.hero{text-align:center;padding:36px 0 8px}
+.hero img{width:132px;height:132px;filter:drop-shadow(0 10px 40px #f59e0b66)}
+h1{font-size:34px;margin:10px 0 6px}
+h1 span{color:var(--gold)}
+.sub{color:var(--t2);font-size:16px;margin:0 auto;max-width:460px}
+.dl{display:inline-flex;align-items:center;gap:10px;margin-top:22px;padding:16px 28px;border-radius:16px;text-decoration:none;
+ background:linear-gradient(90deg,#fde68a,var(--amber));color:#2a1a00;font-weight:700;font-size:17px;box-shadow:0 10px 30px #f59e0b40}
+.meta{color:var(--t3);font-size:13px;margin-top:10px}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:18px;backdrop-filter:blur(12px)}
+h2{font-size:20px;margin:34px 0 12px}
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.feat b{display:block;margin-bottom:4px}
+.feat span{color:var(--t2);font-size:14px}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.plan .p{font-size:26px;font-weight:700}
+.plan .p small{font-size:13px;color:var(--t3);font-weight:400}
+.plan .t{color:var(--t2);font-size:14px;margin-top:2px}
+ol{margin:0;padding-left:20px;color:var(--t2);line-height:1.7}
+ol b{color:var(--text)}
+.help{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tg{padding:10px 16px;border-radius:12px;border:1px solid var(--line);color:var(--text);text-decoration:none;background:#229ed933}
+footer{margin-top:36px;text-align:center;color:var(--t3);font-size:12px}
+body:not(.ru) [data-l="ru"]{display:none!important}
+body.ru [data-l="uz"]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><img src="/logo.png" alt=""><b>Tulpor VPN</b>
+ <div class="lang"><button id="bUz" class="on">UZ</button><button id="bRu">RU</button></div></header>
+
+<section class="hero">
+ <img src="/logo.png" alt="Tulpor">
+ <h1>Tulpor <span>VPN</span></h1>
+ <p class="sub" data-l="uz">Bloklangan saytlar va ilovalarni oching. Tez, barqaror va xavfsiz.</p>
+ <p class="sub" data-l="ru">Открывайте заблокированные сайты и приложения. Быстро, стабильно и безопасно.</p>
+ {{if .Release}}
+ <a class="dl" href="/tulpor.apk"><span data-l="uz">Android uchun yuklab olish</span><span data-l="ru">Скачать для Android</span></a>
+ <div class="meta">v{{.Release.VersionName}} · {{mb .Release.Size}} MB · APK</div>
+ {{else}}
+ <div class="meta" style="margin-top:22px"><span data-l="uz">Ilova tez orada shu yerda bo'ladi</span><span data-l="ru">Приложение скоро появится здесь</span></div>
+ {{end}}
+</section>
+
+<h2 data-l="uz">Nega Tulpor?</h2><h2 data-l="ru">Почему Tulpor?</h2>
+<div class="feats">
+ <div class="glass feat"><b data-l="uz">Bloklar yo'q</b><b data-l="ru">Без блокировок</b>
+  <span data-l="uz">Instagram, YouTube, Telegram va boshqalar ishlaydi</span><span data-l="ru">Instagram, YouTube, Telegram и другие работают</span></div>
+ <div class="glass feat"><b data-l="uz">Zamonaviy protokol</b><b data-l="ru">Современный протокол</b>
+  <span data-l="uz">VLESS Reality — aniqlash va bloklash qiyin</span><span data-l="ru">VLESS Reality — сложно обнаружить и заблокировать</span></div>
+ <div class="glass feat"><b data-l="uz">{{.Devices}} ta qurilma</b><b data-l="ru">{{.Devices}} устройства</b>
+  <span data-l="uz">Bitta obuna — telefon, planshet</span><span data-l="ru">Одна подписка — телефон, планшет</span></div>
+</div>
+
+{{if .Plans}}
+<h2 data-l="uz">Narxlar</h2><h2 data-l="ru">Цены</h2>
+<div class="plans">
+ {{range .Plans}}<div class="glass plan">
+  <div class="p">{{money .PerMonth}} <small>{{$.Currency}} / <span data-l="uz">oy</span><span data-l="ru">мес</span></small></div>
+  <div class="t">{{if eq .Months 1}}<span data-l="uz">1 oy</span><span data-l="ru">1 месяц</span>{{else}}<span data-l="uz">{{.Months}} oy</span><span data-l="ru">{{.Months}} мес.</span>{{end}} · {{money .Price}} {{$.Currency}}</div>
+ </div>{{end}}
+</div>
+{{end}}
+
+<h2 data-l="uz">Qanday o'rnatiladi</h2><h2 data-l="ru">Как установить</h2>
+<div class="glass">
+ <ol data-l="uz">
+  <li><b>Yuklab olish</b> tugmasini bosing va faylni oching.</li>
+  <li>Telefon so'rasa: <b>Sozlamalar → Shu manbadan ruxsat berish</b> ni yoqing.</li>
+  <li><b>O'rnatish</b> ni bosing, ilovani oching va email orqali kiring.</li>
+  <li><b>Premium</b> → tarifni tanlang → kartaga o'tkazing → chek rasmini yuklang.</li>
+ </ol>
+ <ol data-l="ru">
+  <li>Нажмите <b>Скачать</b> и откройте файл.</li>
+  <li>Если телефон попросит: <b>Настройки → Разрешить из этого источника</b>.</li>
+  <li>Нажмите <b>Установить</b>, откройте приложение и войдите по email.</li>
+  <li><b>Premium</b> → выберите тариф → переведите на карту → загрузите чек.</li>
+ </ol>
+</div>
+
+{{if .Support}}
+<h2 data-l="uz">Yordam</h2><h2 data-l="ru">Поддержка</h2>
+<div class="glass help">
+ <span data-l="uz">Savollar bo'lsa, Telegram'da yozing</span><span data-l="ru">Есть вопросы — пишите в Telegram</span>
+ <a class="tg" href="https://t.me/{{.Support}}">@{{.Support}}</a>
+</div>
+{{end}}
+
+<footer>© {{.Year}} Tulpor VPN</footer>
+</div>
+<script>
+const set=l=>{document.body.classList.toggle('ru',l==='ru');document.getElementById('bRu').classList.toggle('on',l==='ru');
+ document.getElementById('bUz').classList.toggle('on',l!=='ru');document.documentElement.lang=l;try{localStorage.lang=l}catch(e){}};
+document.getElementById('bUz').onclick=()=>set('uz');document.getElementById('bRu').onclick=()=>set('ru');
+let l='uz';try{l=localStorage.lang||((navigator.language||'').startsWith('ru')?'ru':'uz')}catch(e){}
+set(l);
+</script>
+</body>
+</html>
