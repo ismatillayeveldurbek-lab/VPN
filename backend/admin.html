@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tulpor Admin</title>
+<style>
+:root{--bg:#0e0b2a;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.14);--t1:#f5f3ff;--t2:#b7b1e3;--t3:#8a84c0;--gold:#fbbf24;--amber:#f59e0b;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box}
+html{background:#0e0b2a}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--t1);
+  background:radial-gradient(60% 40% at 10% 0%,#7c3aedaa,transparent 70%),radial-gradient(50% 40% at 100% 30%,#4f46e588,transparent 70%),
+  radial-gradient(50% 40% at 80% 100%,#f59e0b44,transparent 70%),linear-gradient(#1a1250,var(--bg));background-attachment:fixed}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+h1{margin:0;font-size:26px}h1 span{color:var(--gold)}
+.sub{color:var(--t2);margin:4px 0 22px}
+.glass{background:var(--card);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{padding:14px 16px}.stat b{display:block;font-size:26px}.stat small{color:var(--t3)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;padding:12px;margin-bottom:16px;align-items:center}
+input,button{font:inherit;color:inherit}
+input{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+input:focus{outline:2px solid var(--gold);outline-offset:1px}
+button{border:1px solid var(--line);background:rgba(255,255,255,.08);border-radius:12px;padding:9px 14px;cursor:pointer;white-space:nowrap}
+button:hover{background:rgba(255,255,255,.16)}
+button.gold{background:linear-gradient(135deg,#fde68a,var(--amber));color:#2a1a00;border:0;font-weight:600}
+button.danger{color:#fecaca;border-color:#ef444466}
+.grow{flex:1 1 220px}
+.list{display:flex;flex-direction:column;gap:10px}
+.row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:14px 16px;align-items:center}
+.email{font-weight:600;word-break:break-all}
+.meta{color:var(--t3);font-size:13px;margin-top:2px}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;margin-right:6px}
+.on{background:#22c55e22;color:#86efac}.off{background:#ef444422;color:#fca5a5}.blk{background:#ffffff1a;color:var(--t2)}
+.actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.note{color:var(--t2);font-size:13px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.empty{padding:30px;text-align:center;color:var(--t3)}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{padding:10px 18px;border-radius:99px}
+.tab.on{background:linear-gradient(135deg,#fde68a,var(--amber));color:#2a1a00;border:0;font-weight:600}
+.badge{display:inline-block;min-width:20px;padding:1px 7px;margin-left:6px;border-radius:99px;background:var(--red);color:#fff;font-size:12px;font-weight:700}
+.pay{display:grid;grid-template-columns:96px 1fr auto;gap:14px;padding:14px 16px;align-items:center}
+.thumb{width:96px;height:96px;border-radius:12px;object-fit:cover;background:#0006;cursor:zoom-in;border:1px solid var(--line)}
+.amount{font-size:18px;font-weight:700}
+.st-pending{background:#f59e0b22;color:#fcd34d}.st-approved{background:#22c55e22;color:#86efac}.st-rejected{background:#ef444422;color:#fca5a5}
+.form{padding:18px;display:grid;gap:14px;max-width:640px}
+.field label{display:block;color:var(--t2);font-size:13px;margin-bottom:6px}
+.field input{width:100%}
+.field small{display:block;color:var(--t3);font-size:12px;margin-top:4px}
+.plan{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:8px}
+.saved{color:#86efac;font-size:14px;align-self:center}
+.tabs{flex-wrap:wrap}
+.chart{display:flex;align-items:flex-end;gap:6px;height:160px;padding:16px 16px 0}
+.chart .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.chart .bar{width:100%;min-height:2px;border-radius:6px 6px 0 0;background:linear-gradient(#fde68a,var(--amber));margin:0;padding:0}
+.chart .v{font-size:11px;color:var(--t2);margin-bottom:4px;white-space:nowrap}
+.chart .d{font-size:11px;color:var(--t3);padding:6px 0 10px}
+.card{padding:16px}
+.card h3{margin:0 0 4px;font-size:15px;color:var(--t2);font-weight:500}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.two{grid-template-columns:1fr}.chart .v{display:none}}
+.promoForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:14px;margin-bottom:16px;align-items:end}
+.promoForm label{display:block;color:var(--t2);font-size:12px;margin-bottom:4px}
+.promoForm input{width:100%}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:17px;font-weight:700;letter-spacing:.5px}
+#viewer{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:9;cursor:zoom-out}
+#viewer img{max-width:94vw;max-height:94vh;border-radius:12px}
+@media (max-width:640px){.pay{grid-template-columns:72px 1fr}.pay .actions{grid-column:1/-1}.thumb{width:72px;height:72px}}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:#1d1750;border:1px solid var(--line);opacity:0;transition:.25s;pointer-events:none}
+#toast.show{opacity:1}
+@media (max-width:640px){.row{grid-template-columns:1fr}.actions{justify-content:flex-start}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tulpor <span>Admin</span></h1>
+  <p class="sub">Foydalanuvchilar va obunalar</p>
+
+  <div class="tabs">
+    <button class="tab on" id="tabStats">Statistika</button>
+    <button class="tab" id="tabUsers">Foydalanuvchilar</button>
+    <button class="tab" id="tabPays">To'lovlar<span class="badge" id="pendingBadge" hidden>0</span></button>
+    <button class="tab" id="tabSettings">Sozlamalar</button>
+    <button class="tab" id="tabPromos">Promo-kodlar</button>
+    <button class="tab" id="tabRelease">Yangilanish</button>
+  </div>
+
+  <div id="statsView">
+    <div class="stats">
+      <div class="glass stat"><b id="kRevToday">–</b><small>Bugungi tushum</small></div>
+      <div class="glass stat"><b id="kRev30">–</b><small>30 kunlik tushum</small></div>
+      <div class="glass stat"><b id="kActive">–</b><small>Faol obunachilar</small></div>
+      <div class="glass stat"><b id="kNewToday">–</b><small>Bugun ro'yxatdan o'tgan</small></div>
+      <div class="glass stat"><b id="kPending">–</b><small>Tekshirilmagan cheklar</small></div>
+      <div class="glass stat"><b id="kExpiring">–</b><small>3 kunda tugaydi</small></div>
+    </div>
+    <div class="glass" style="margin-bottom:12px"><div class="card" style="padding-bottom:0"><h3>Tushum, oxirgi 14 kun</h3></div><div class="chart" id="chartRev"></div></div>
+    <div class="glass" style="margin-bottom:12px"><div class="card" style="padding-bottom:0"><h3>Yangi foydalanuvchilar, oxirgi 14 kun</h3></div><div class="chart" id="chartUsers"></div></div>
+    <div class="stats">
+      <div class="glass stat"><b id="kRev7">–</b><small>7 kunlik tushum</small></div>
+      <div class="glass stat"><b id="kRevAll">–</b><small>Jami tushum</small></div>
+      <div class="glass stat"><b id="kUsers">–</b><small>Jami foydalanuvchi</small></div>
+      <div class="glass stat"><b id="kPaying">–</b><small>Kamida bir marta to'lagan</small></div>
+      <div class="glass stat"><b id="kNew30">–</b><small>30 kunda yangi</small></div>
+      <div class="glass stat"><b id="kDevices">–</b><small>Ulangan qurilmalar</small></div>
+      <div class="glass stat"><b id="kRefs">–</b><small>Taklif orqali kelganlar</small></div>
+      <div class="glass stat"><b id="kPromo">–</b><small>Promo-kod bilan to'lovlar</small></div>
+    </div>
+  </div>
+
+  <div id="promosView" hidden>
+    <div class="glass promoForm">
+      <div><label>Kod (bo'sh = avtomatik)</label><input id="pCode" placeholder="TULPOR20" autocomplete="off" style="text-transform:uppercase"></div>
+      <div><label>Chegirma, %</label><input id="pPercent" type="number" min="0" max="90" value="20"></div>
+      <div><label>Qo'shimcha kun</label><input id="pDays" type="number" min="0" max="365" value="0"></div>
+      <div><label>Necha marta (0 = cheksiz)</label><input id="pMax" type="number" min="0" value="0"></div>
+      <div><label>Necha kun amal qiladi (0 = muddatsiz)</label><input id="pValid" type="number" min="0" value="0"></div>
+      <div><button class="gold" id="pCreate" style="width:100%">Yaratish</button></div>
+    </div>
+    <div id="promoList" class="list"></div>
+  </div>
+
+  <div id="usersView" hidden>
+  <div class="stats">
+    <div class="glass stat"><b id="sTotal">–</b><small>Jami foydalanuvchi</small></div>
+    <div class="glass stat"><b id="sActive">–</b><small>Faol obuna</small></div>
+    <div class="glass stat"><b id="sExpired">–</b><small>Muddati tugagan</small></div>
+    <div class="glass stat"><b id="sToday">–</b><small>Bugun yangi</small></div>
+  </div>
+
+  <div class="glass bar">
+    <input id="q" class="grow" placeholder="Email bo'yicha qidirish" autocomplete="off">
+    <input id="newEmail" class="grow" placeholder="Yangi foydalanuvchi emaili" autocomplete="off">
+    <input id="newDays" type="number" value="30" min="0" max="3650" style="width:90px" title="Kunlar">
+    <button class="gold" id="add">Qo'shish</button>
+  </div>
+
+  <div id="list" class="list"></div>
+  </div>
+
+  <div id="paysView" hidden>
+    <div class="glass bar">
+      <button class="tab on" data-st="pending">Kutilmoqda</button>
+      <button class="tab" data-st="approved">Tasdiqlangan</button>
+      <button class="tab" data-st="rejected">Rad etilgan</button>
+      <button class="tab" data-st="">Hammasi</button>
+    </div>
+    <div id="payList" class="list"></div>
+  </div>
+</div>
+<div class="wrap" id="settingsView" hidden style="padding-top:0">
+  <div class="glass form">
+    <div class="field"><label>Karta raqami</label><input id="sCard" inputmode="numeric" placeholder="8600 1234 5678 9012" autocomplete="off">
+      <small>Foydalanuvchilar shu kartaga pul o'tkazadi. <b>Bo'sh qoldirilsa, ilovada sotib olish ishlamaydi.</b></small></div>
+    <div class="field"><label>Karta egasi</label><input id="sHolder" placeholder="ELDURBEK I." autocomplete="off"></div>
+    <div class="field"><label>Tariflar (kun va narx)</label><div id="sPlans"></div>
+      <button id="addPlan">+ Tarif qo'shish</button><small>30 kun = 1 oy, 365 kun = 12 oy. Ko'pi bilan 6 ta tarif.</small></div>
+    <div class="field"><label>Sinov muddati (kun)</label><input id="sTrial" type="number" min="0" max="365">
+      <small>Yangi ro'yxatdan o'tgan foydalanuvchiga beriladigan bepul kunlar. 0 = sinovsiz.</small></div>
+    <div class="field"><label>Valyuta</label><input id="sCurrency" placeholder="rubl" autocomplete="off" maxlength="12">
+      <small>Narxlar yonida shunday yoziladi: masalan <b>rubl</b>, <b>₽</b> yoki <b>so'm</b>.</small></div>
+    <div class="field"><label>Telegram yordam</label><input id="sSupport" placeholder="@tulpor_support" autocomplete="off">
+      <small>Ilovadagi "Yordam" tugmasi va yuklab olish sahifasi shu Telegram'ga olib boradi. Bo'sh = ko'rsatilmaydi.</small></div>
+    <div class="field"><label>Qurilmalar soni (bitta akkaunt uchun)</label><input id="sDevices" type="number" min="1" max="20">
+      <small>Ortiqcha qurilma kirsa, eng uzoq ishlatilmagani avtomatik chiqarib yuboriladi.</small></div>
+    <div class="field"><label>Taklif bonusi (kun)</label><input id="sReferral" type="number" min="0" max="365">
+      <small>Do'st taklif kodi bilan birinchi marta to'lasa, ikkalasiga shuncha kun qo'shiladi. 0 = o'chirilgan.</small></div>
+    <div class="field"><label>Admin emaili</label><input id="sEmail" type="email" placeholder="siz@gmail.com" autocomplete="off">
+      <small>Yangi cheklar haqida shu emailga xabar keladi. Shu email bilan ilovaga kirsangiz, ilovada "Admin panel" bo'limi ochiladi.</small></div>
+    <div style="display:flex;gap:12px"><button class="gold" id="saveSettings">Saqlash</button><span class="saved" id="savedMark" hidden>✓ Saqlandi</span></div>
+  </div>
+</div>
+<div class="wrap" id="releaseView" hidden style="padding-top:0">
+  <div class="glass form">
+    <div class="field"><label>Hozirgi versiya</label><div id="relCurrent" class="meta">–</div></div>
+    <div class="field"><label>Yangi APK fayl</label><input id="relFile" type="file" accept=".apk,application/vnd.android.package-archive">
+      <small>Versiya raqami fayldan avtomatik o'qiladi. Universal APK tavsiya etiladi (barcha telefonlar uchun).</small></div>
+    <div class="field"><label>Nima yangi (foydalanuvchiga ko'rinadi)</label>
+      <textarea id="relNotes" rows="4" style="width:100%;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:inherit;font:inherit" placeholder="Masalan: ulanish tezligi oshirildi"></textarea></div>
+    <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="relRequired"> Majburiy yangilanish (eski versiya yangilanmaguncha ishlamaydi)</label>
+    <div style="height:8px;border-radius:99px;background:#ffffff1a;overflow:hidden" hidden id="relBar"><div id="relProg" style="height:100%;width:0;background:linear-gradient(90deg,#fde68a,var(--amber))"></div></div>
+    <div style="display:flex;gap:12px"><button class="gold" id="relUpload">Yuklash va e'lon qilish</button><button id="relSaveMeta">Faqat izohni saqlash</button></div>
+  </div>
+</div>
+<div id="viewer"><img alt="Chek"></div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = iso => new Date(iso).toLocaleString('uz-UZ', {year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'});
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2200); }
+
+async function api(path, opts={}){
+  let res;
+  try{
+    res = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts});
+  }catch(_){
+    // Server restarting (a few seconds) or the connection dropped: try once more.
+    await new Promise(r=>setTimeout(r,2000));
+    try{ res = await fetch(path, {headers:{'Content-Type':'application/json'}, ...opts}); }
+    catch(_){ throw new Error('serverga ulanib bo\'lmadi. Internetni tekshiring va sahifani yangilang (F5)'); }
+  }
+  const body = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function btn(label, cls, fn){ const b=el('button', cls, label); b.onclick=fn; return b; }
+
+async function act(fn, ok){ try{ await fn(); toast(ok); load(); }catch(e){ toast('Xato: '+e.message); } }
+
+function render(data){
+  const users = data.users, now = new Date(data.now), list = $('list');
+  list.replaceChildren();
+  const today = now.toISOString().slice(0,10);
+  $('sTotal').textContent = users.length;
+  $('sActive').textContent = users.filter(x=>x.active).length;
+  $('sExpired').textContent = users.filter(x=>!x.active && !x.user.blocked).length;
+  $('sToday').textContent = users.filter(x=>x.user.createdAt.slice(0,10)===today).length;
+  if(!users.length){ list.append(el('div','glass empty','Foydalanuvchi topilmadi')); return; }
+
+  for(const {user:u, active} of users){
+    const row = el('div','glass row'), left = el('div');
+    left.append(el('div','email',u.email));
+    const meta = el('div','meta');
+    meta.append(el('span', 'pill '+(u.blocked?'blk':active?'on':'off'), u.blocked?'Bloklangan':active?'Faol':'Tugagan'));
+    meta.append(document.createTextNode('Muddati: '+fmt(u.expiresAt)+' · Qurilmalar: '+(data.users.find(x=>x.user.id===u.id).devices||0)+' · Ro\'yxatdan: '+fmt(u.createdAt)+
+      (u.lastSeen && !u.lastSeen.startsWith('0001') ? ' · Oxirgi kirish: '+fmt(u.lastSeen) : '')));
+    left.append(meta);
+    if(u.note) left.append(el('div','note',u.note));
+
+    const a = el('div','actions'), id = u.id, post = (p,b)=>api('/admin/api/users/'+id+p,{method:'POST',body:JSON.stringify(b)});
+    a.append(
+      btn('+7 kun','',()=>act(()=>post('/extend',{days:7}),'+7 kun qo\'shildi')),
+      btn('+30 kun','gold',()=>act(()=>post('/extend',{days:30}),'+30 kun qo\'shildi')),
+      btn('+365 kun','',()=>act(()=>post('/extend',{days:365}),'+1 yil qo\'shildi')),
+      btn('To\'xtatish','',()=>act(()=>post('/expire',{}),'Obuna to\'xtatildi')),
+      btn(u.blocked?'Blokdan chiqarish':'Bloklash','',()=>act(()=>post('/block',{blocked:!u.blocked}),u.blocked?'Blokdan chiqarildi':'Bloklandi')),
+      btn('Izoh','',()=>{ const n=prompt('Izoh (masalan: to\'lov 25 000 so\'m, Click)', u.note||''); if(n!==null) act(()=>post('/note',{note:n}),'Izoh saqlandi'); }),
+      btn('O\'chirish','danger',()=>{ if(confirm(u.email+' o\'chirilsinmi?')) act(()=>api('/admin/api/users/'+id,{method:'DELETE'}),'O\'chirildi'); }),
+    );
+    row.append(left, a);
+    list.append(row);
+  }
+}
+
+// --- payments ---------------------------------------------------------------
+const money = n => n.toLocaleString('ru-RU').replace(/,/g,' ');
+let payStatus = 'pending', currency = '';
+const stName = {pending:'Kutilmoqda', approved:'Tasdiqlangan', rejected:'Rad etilgan'};
+
+function renderPays(data){
+  const list = $('payList'); list.replaceChildren();
+  const b = $('pendingBadge'); b.textContent = data.pending; b.hidden = !data.pending;
+  if(!data.payments.length){ list.append(el('div','glass empty','To\'lov yo\'q')); return; }
+  for(const p of data.payments){
+    const row = el('div','glass pay');
+    const img = el('img','thumb'); img.loading='lazy'; img.alt='Chek'; img.src='/admin/api/payments/'+p.id+'/receipt';
+    img.onclick = ()=>{ $('viewer').querySelector('img').src = img.src; $('viewer').style.display='flex'; };
+    const mid = el('div');
+    mid.append(el('div','amount', money(p.amount)+' '+currency+' · '+p.days+' kun'+(p.bonusDays?' (+'+p.bonusDays+')':'')), el('div','email', p.email));
+    if(p.promo) mid.append(el('div','meta','Promo-kod: '+p.promo));
+    const meta = el('div','meta');
+    meta.append(el('span','pill st-'+p.status, stName[p.status]||p.status), document.createTextNode(fmt(p.createdAt)));
+    mid.append(meta);
+    if(p.note) mid.append(el('div','note','Izoh: '+p.note));
+    const a = el('div','actions');
+    if(p.status==='pending'){
+      const post=(act,body)=>api('/admin/api/payments/'+p.id+'/'+act,{method:'POST',body:JSON.stringify(body)});
+      a.append(
+        btn('Tasdiqlash (+'+p.days+' kun)','gold',()=>{ if(confirm(p.email+' uchun '+p.days+' kun qo\'shilsinmi?')) actPay(()=>post('approve',{}),'Tasdiqlandi'); }),
+        btn('Rad etish','danger',()=>{ const n=prompt('Rad etish sababi (foydalanuvchiga ko\'rinadi):','Chek tasdiqlanmadi'); if(n!==null) actPay(()=>post('reject',{note:n}),'Rad etildi'); }),
+      );
+    }
+    row.append(img, mid, a); list.append(row);
+  }
+}
+async function loadPays(){ try{ renderPays(await api('/admin/api/payments?status='+payStatus)); }catch(e){ toast('Xato: '+e.message); } }
+async function actPay(fn, ok){ try{ await fn(); toast(ok); loadPays(); load(); }catch(e){ toast('Xato: '+e.message); } }
+document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-st]').forEach(x=>x.classList.toggle('on', x===b)); payStatus=b.dataset.st; loadPays(); });
+$('viewer').onclick = ()=>{ $('viewer').style.display='none'; };
+const tabs = {stats:loadStats, users:load, pays:loadPays, settings:loadSettings, promos:loadPromos, release:loadRelease};
+function show(tab){
+  for(const t in tabs){
+    $(t+'View').hidden = t!==tab;
+    $('tab'+t[0].toUpperCase()+t.slice(1)).classList.toggle('on', t===tab);
+  }
+  tabs[tab]();
+}
+for(const t in tabs) $('tab'+t[0].toUpperCase()+t.slice(1)).onclick=()=>show(t);
+
+// --- statistics ---------------------------------------------------------------
+function chart(id, rows, key, unit){
+  const max = Math.max(1, ...rows.map(r=>r[key]));
+  $(id).replaceChildren(...rows.map(r=>{
+    const c = el('div','col'); const b = el('div','bar'); b.style.height = (r[key]/max*100)+'%';
+    c.append(el('div','v', r[key] ? money(r[key]) : ''), b, el('div','d', r.date)); c.title = r.date+': '+money(r[key])+(unit?' '+unit:''); return c;
+  }));
+}
+async function loadStats(){
+  try{
+    const s = await api('/admin/api/stats'), cur = ' '+s.currency; currency = s.currency;
+    const set = (id,v)=>$(id).textContent=v;
+    set('kRevToday', money(s.revenueToday)+cur); set('kRev30', money(s.revenue30d)+cur); set('kRev7', money(s.revenue7d)+cur);
+    set('kRevAll', money(s.revenueAll)+cur); set('kActive', s.active); set('kNewToday', s.newToday); set('kPending', s.pending);
+    set('kExpiring', s.expiring3d); set('kUsers', s.users); set('kPaying', s.paying); set('kNew30', s.new30d);
+    set('kDevices', s.devices); set('kRefs', s.referrals); set('kPromo', s.promoPayments);
+    chart('chartRev', s.daily, 'revenue', s.currency); chart('chartUsers', s.daily, 'users');
+  }catch(e){ toast('Xato: '+e.message); }
+}
+
+// --- promo codes ----------------------------------------------------------------
+const promoErrors = {invalid_promo:'Kod 3–20 ta lotin harf/raqam bo\'lsin; chegirma 0–90% yoki qo\'shimcha kun bo\'lishi shart', promo_exists:'Bunday kod bor'};
+async function loadPromos(){
+  try{
+    const {promos} = await api('/admin/api/promos'), list = $('promoList');
+    list.replaceChildren();
+    if(!promos.length){ list.append(el('div','glass empty','Hali promo-kod yo\'q')); return; }
+    for(const p of promos){
+      const row = el('div','glass row'), left = el('div');
+      left.append(el('div','code',p.code));
+      const meta = el('div','meta');
+      const ended = p.expiresAt && !p.expiresAt.startsWith('0001') && new Date(p.expiresAt) < new Date();
+      const full = p.maxUses && p.used >= p.maxUses;
+      meta.append(el('span','pill '+(!p.active||ended||full?'off':'on'), !p.active?'O\'chirilgan':ended?'Muddati o\'tgan':full?'Tugagan':'Faol'));
+      const parts = [];
+      if(p.percent) parts.push('−'+p.percent+'%');
+      if(p.bonusDays) parts.push('+'+p.bonusDays+' kun');
+      parts.push('Ishlatilgan: '+p.used+(p.maxUses?' / '+p.maxUses:''));
+      if(p.expiresAt && !p.expiresAt.startsWith('0001')) parts.push('Gacha: '+fmt(p.expiresAt));
+      meta.append(document.createTextNode(parts.join(' · ')));
+      left.append(meta);
+      const a = el('div','actions'), code = encodeURIComponent(p.code);
+      a.append(
+        btn(p.active?'O\'chirish':'Yoqish','',()=>api('/admin/api/promos/'+code+'/active',{method:'POST',body:JSON.stringify({active:!p.active})}).then(loadPromos).catch(e=>toast('Xato: '+e.message))),
+        btn('Nusxa','',()=>{ navigator.clipboard?.writeText(p.code); toast('Nusxalandi: '+p.code); }),
+        btn('Yo\'q qilish','danger',()=>{ if(confirm(p.code+' yo\'q qilinsinmi?')) api('/admin/api/promos/'+code,{method:'DELETE'}).then(loadPromos).catch(e=>toast('Xato: '+e.message)); }),
+      );
+      row.append(left, a); list.append(row);
+    }
+  }catch(e){ toast('Xato: '+e.message); }
+}
+$('pCreate').onclick = async()=>{
+  try{
+    const {promo} = await api('/admin/api/promos',{method:'POST',body:JSON.stringify({code:$('pCode').value, percent:+$('pPercent').value,
+      bonusDays:+$('pDays').value, maxUses:+$('pMax').value, validDays:+$('pValid').value})});
+    toast('Yaratildi: '+promo.code); $('pCode').value=''; loadPromos();
+  }catch(e){ toast(promoErrors[e.message] || ('Xato: '+e.message)); }
+};
+
+// --- release ------------------------------------------------------------------
+const relErrors = {not_an_apk:'Bu APK fayl emas', wrong_package:'Bu Tulpor ilovasining APK fayli emas',
+  version_not_newer:'Bu versiya hozirgisidan yangi emas (versionCode katta bo\'lishi kerak)', upload_failed:'Yuklash uzildi yoki fayl juda katta', no_release:'Hali versiya yuklanmagan'};
+async function loadRelease(){
+  try{
+    const {release:r} = await api('/admin/api/release');
+    $('relCurrent').textContent = r ? (r.versionName+' (kod '+r.versionCode+') · '+(r.size/1048576).toFixed(1)+' MB · '+fmt(r.uploadedAt)+(r.required?' · majburiy':'')) : 'Hali yuklanmagan';
+    if(r){ $('relNotes').value = r.notes; $('relRequired').checked = r.required; }
+  }catch(e){ toast('Xato: '+e.message); }
+}
+$('relUpload').onclick = ()=>{
+  const f = $('relFile').files[0]; if(!f){ toast('APK faylni tanlang'); return; }
+  const q = '?notes='+encodeURIComponent($('relNotes').value)+'&required='+($('relRequired').checked?'1':'0');
+  const xhr = new XMLHttpRequest(); xhr.open('POST','/admin/api/release'+q);
+  $('relBar').hidden=false; $('relProg').style.width='0';
+  xhr.upload.onprogress = e=>{ if(e.lengthComputable) $('relProg').style.width=(100*e.loaded/e.total)+'%'; };
+  xhr.onload = ()=>{ $('relBar').hidden=true; let b={}; try{ b=JSON.parse(xhr.responseText); }catch(_){}
+    if(xhr.status===200){ toast('E\'lon qilindi: '+b.release.versionName); $('relFile').value=''; loadRelease(); }
+    else toast(relErrors[b.error]||('Xato: '+(b.error||xhr.status))); };
+  xhr.onerror = ()=>{ $('relBar').hidden=true; toast('Tarmoq xatosi'); };
+  xhr.send(f);
+};
+$('relSaveMeta').onclick = ()=>api('/admin/api/release/meta',{method:'POST',body:JSON.stringify({notes:$('relNotes').value, required:$('relRequired').checked})})
+  .then(()=>{ toast('Saqlandi'); loadRelease(); }).catch(e=>toast(relErrors[e.message]||('Xato: '+e.message)));
+
+// --- settings ---------------------------------------------------------------
+const settingErrors = {invalid_card:'Karta raqami noto\'g\'ri (12–19 ta raqam)', invalid_holder:'Karta egasi juda uzun',
+  invalid_plans:'Tariflar noto\'g\'ri: kun va narx musbat, kunlar takrorlanmasin (1–6 ta)', invalid_trial:'Sinov muddati 0–365 kun', invalid_email:'Email noto\'g\'ri',
+  invalid_currency:'Valyuta 1–12 belgi', invalid_support:'Telegram nomi noto\'g\'ri (masalan @tulpor_support)', invalid_devices:'Qurilmalar soni 1–20', invalid_referral:'Taklif bonusi 0–365 kun'};
+function planRow(days, price){
+  const r = el('div','plan');
+  const d = document.createElement('input'); d.type='number'; d.min=1; d.placeholder='Kun'; d.value=days??'';
+  const p = document.createElement('input'); p.type='number'; p.min=1; p.placeholder='Narx'; p.value=price??'';
+  r.append(d, p, btn('✕','danger',()=>r.remove())); return r;
+}
+async function loadSettings(){
+  try{
+    const st = await api('/admin/api/settings');
+    $('sCard').value=st.card; $('sHolder').value=st.holder; $('sTrial').value=st.trialDays; $('sEmail').value=st.adminEmail;
+    $('sCurrency').value=st.currency; $('sSupport').value=st.support?'@'+st.support:''; $('sDevices').value=st.deviceLimit; $('sReferral').value=st.referralDays;
+    $('sPlans').replaceChildren(...st.plans.map(p=>planRow(p.days,p.price)));
+  }catch(e){ toast('Xato: '+e.message); }
+}
+$('addPlan').onclick=()=>{ if($('sPlans').children.length<6) $('sPlans').append(planRow()); };
+$('saveSettings').onclick=async()=>{
+  const plans=[...$('sPlans').children].map(r=>{ const [d,p]=r.querySelectorAll('input'); return {days:+d.value, price:+p.value}; });
+  try{
+    await api('/admin/api/settings',{method:'PUT',body:JSON.stringify({card:$('sCard').value, holder:$('sHolder').value,
+      plans, trialDays:+$('sTrial').value, adminEmail:$('sEmail').value, currency:$('sCurrency').value,
+      support:$('sSupport').value, deviceLimit:+$('sDevices').value, referralDays:+$('sReferral').value})});
+    $('savedMark').hidden=false; setTimeout(()=>$('savedMark').hidden=true,2500); loadSettings();
+  }catch(e){ toast(settingErrors[e.message] || ('Xato: '+e.message)); }
+};
+setInterval(()=>{ api('/admin/api/payments?status=pending').then(d=>{ const b=$('pendingBadge'); b.textContent=d.pending; b.hidden=!d.pending; if(!$('paysView').hidden && payStatus==='pending') renderPays(d); }).catch(()=>{}); }, 30000);
+loadPays(); loadStats();
+
+let timer;
+async function load(){ try{ render(await api('/admin/api/users?q='+encodeURIComponent($('q').value))); }catch(e){ toast('Xato: '+e.message); } }
+$('q').oninput = ()=>{ clearTimeout(timer); timer=setTimeout(load,250); };
+$('add').onclick = ()=>act(()=>api('/admin/api/users',{method:'POST',body:JSON.stringify({email:$('newEmail').value, days:+$('newDays').value})}).then(()=>{$('newEmail').value='';}), 'Foydalanuvchi qo\'shildi');
+load();
+</script>
+</body>
+</html>
