@@ -105,7 +105,11 @@ class ScreenshotTest {
 
     @Test fun settings() = shot("settings") {
         Frame(Glow.Cool, Routes.SETTINGS) {
-            SettingsScreen(AppSettings(autoConnect = false), {}, {}, {})
+            SettingsScreen(
+                AppSettings(autoConnect = false), {}, {}, {}, accountEnabled = true,
+                account = uz.tulpor.vpn.data.Account(email = "ali@mail.ru", active = true, expiresAt = "2026-12-29T18:02:00Z"),
+                onOpenInvite = {}, referralDays = 7, onSupport = {},
+            )
         }
     }
 
@@ -180,6 +184,21 @@ class ScreenshotTest {
         override suspend fun settings() = uz.tulpor.vpn.data.AdminSettings("8600 1234 5678 9012", "ELDURBEK I.", "so'm",
             listOf(uz.tulpor.vpn.data.AdminPlan(30, 25000), uz.tulpor.vpn.data.AdminPlan(365, 180000)), 3, "tulporvpn@gmail.com")
         override suspend fun saveSettings(s: uz.tulpor.vpn.data.AdminSettings) = s
+        override suspend fun stats() = uz.tulpor.vpn.data.Stats(
+            currency = "rubl", users = 148, active = 63, paying = 71, newToday = 9, new7d = 41, new30d = 120,
+            revenueToday = 1990, revenue7d = 11_940, revenue30d = 48_760, revenueAll = 61_300, pending = 2, expiring3d = 5,
+            devices = 97, referrals = 12, promoPayments = 8,
+            daily = listOf(0, 398, 199, 1490, 597, 0, 796, 1990, 398, 2487, 1194, 199, 2985, 1990).mapIndexed { i, v ->
+                uz.tulpor.vpn.data.DayStat("%02d.11".format(17 + i), v, (v / 150) + 1)
+            },
+        )
+        override suspend fun promos() = listOf(
+            uz.tulpor.vpn.data.Promo("TULPOR20", percent = 20, maxUses = 100, used = 37, expiresAt = "2026-12-31T00:00:00Z"),
+            uz.tulpor.vpn.data.Promo("BONUS7", bonusDays = 7, used = 4, active = false),
+        )
+        override suspend fun createPromo(code: String, percent: Int, bonusDays: Int, maxUses: Int, validDays: Int) {}
+        override suspend fun setPromoActive(code: String, active: Boolean) {}
+        override suspend fun deletePromo(code: String) {}
         override suspend fun release() = uz.tulpor.vpn.data.Release(12, "1.7.0", "Ilova ichidan yangilanish", false, 17_300_000)
         override suspend fun releaseMeta(notes: String, required: Boolean) = release()
         override suspend fun uploadRelease(uri: android.net.Uri, notes: String, required: Boolean, onProgress: (Float) -> Unit) = release()
@@ -187,12 +206,65 @@ class ScreenshotTest {
 
     @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
     @Test fun small_admin_release() = shot("small_admin_release") {
-        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = 3) }
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = uz.tulpor.vpn.ui.admin.AdminTab.RELEASE) }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_admin_stats() = shot("small_admin_stats") {
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = uz.tulpor.vpn.ui.admin.AdminTab.STATS) }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_admin_promos() = shot("small_admin_promos") {
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = uz.tulpor.vpn.ui.admin.AdminTab.PROMOS) }
     }
 
     @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
     @Test fun small_welcome() = shot("small_welcome") {
         Frame(Glow.Default, null) { uz.tulpor.vpn.ui.onboarding.WelcomeScreen({}, { _, _ -> }) }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_invite() = shot("small_invite") {
+        Frame(Glow.Cool, null) {
+            uz.tulpor.vpn.ui.invite.InviteScreen(
+                uz.tulpor.vpn.data.Referral("K7M2QX", invited = 5, rewarded = 3, bonusDays = 7, canEnter = true),
+                false, "http://example.org/", {}, {}, {},
+            )
+        }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_account_devices() = shot("small_account_devices") {
+        Frame(Glow.Cool, null) {
+            uz.tulpor.vpn.ui.settings.AccountScreen(
+                account = uz.tulpor.vpn.data.Account(email = "ali@mail.ru", active = true, expiresAt = "2026-12-29T18:02:00Z"),
+                onRequestCode = {}, onVerify = { _, _ -> }, onLogout = {}, onBack = {},
+                devices = uz.tulpor.vpn.data.Devices(
+                    listOf(
+                        uz.tulpor.vpn.data.Device(3, "Samsung SM-A546E", lastSeen = "2026-11-30T10:00:00Z", current = true),
+                        uz.tulpor.vpn.data.Device(2, "Xiaomi Redmi Note 12", lastSeen = "2026-11-28T10:00:00Z"),
+                    ), 3,
+                ),
+            )
+        }
+    }
+
+    @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
+    @Test fun small_premium_promo() = shot("small_premium_promo") {
+        Frame(Glow.Premium, null) {
+            PremiumScreen(
+                payInfo.copy(currency = "rubl", plans = listOf(uz.tulpor.vpn.data.Plan("d30", 30, 199), uz.tulpor.vpn.data.Plan("d365", 365, 1490)), deviceLimit = 3),
+                false, true, null, {}, {}, {}, {},
+                promo = uz.tulpor.vpn.data.PromoCheck("TULPOR20", percent = 20), onSupport = {},
+            )
+        }
+    }
+
+    @Test fun home_expiring() = shot("home_expiring") {
+        Frame(Glow.Default, "home") {
+            HomeScreen(VpnStatus.Disconnected, Traffic(), null, null, true, {}, {}, {}, endsInHours = 40)
+        }
     }
 
     @Test fun home_locked() = shot("home_locked") {
@@ -207,16 +279,16 @@ class ScreenshotTest {
 
     @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
     @Test fun small_admin_payments() = shot("small_admin_payments") {
-        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = 0) }
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = uz.tulpor.vpn.ui.admin.AdminTab.PAYMENTS) }
     }
 
     @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
     @Test fun small_admin_users() = shot("small_admin_users") {
-        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = 1) }
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = uz.tulpor.vpn.ui.admin.AdminTab.USERS) }
     }
 
     @Config(qualifiers = "uz-w360dp-h740dp-xxhdpi")
     @Test fun small_admin_settings() = shot("small_admin_settings") {
-        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = 2) }
+        Frame(Glow.Cool, null) { uz.tulpor.vpn.ui.admin.AdminScreen(fakeAdmin, {}, initialTab = uz.tulpor.vpn.ui.admin.AdminTab.SETTINGS) }
     }
 }

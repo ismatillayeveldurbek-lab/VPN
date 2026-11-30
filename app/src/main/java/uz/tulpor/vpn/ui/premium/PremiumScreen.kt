@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +82,9 @@ fun planTitle(days: Int): String = when {
 
 fun formatMoney(n: Int): String = "%,d".format(n).replace(',', ' ')
 
+/** Price after a promo discount (same rounding as the server). */
+fun discounted(price: Int, percent: Int): Int = price - price * percent / 100
+
 @Composable
 fun PremiumScreen(
     info: PaymentInfo?,
@@ -91,6 +95,10 @@ fun PremiumScreen(
     onSignIn: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    promo: uz.tulpor.vpn.data.PromoCheck? = null,
+    onApplyPromo: suspend (String) -> Unit = {},
+    onClearPromo: () -> Unit = {},
+    onSupport: (() -> Unit)? = null,
 ) {
     val plans = info?.plans.orEmpty()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -130,11 +138,14 @@ fun PremiumScreen(
                 textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally).appear(2).padding(top = 4.dp),
             )
             Spacer(Modifier.height(16.dp))
-            listOf(R.string.premium_f2, R.string.premium_f3, R.string.premium_f4).forEachIndexed { i, res ->
+            listOf(
+                stringResource(R.string.premium_f2), stringResource(R.string.premium_f3),
+                stringResource(R.string.premium_devices, info?.deviceLimit ?: 3),
+            ).forEachIndexed { i, text ->
                 Row(Modifier.appear(3 + i).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Check, null, tint = TulporColors.Gold, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(stringResource(res), fontSize = 15.sp)
+                    Text(text, fontSize = 15.sp)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -175,12 +186,14 @@ fun PremiumScreen(
                     plans.sortedBy { it.days }.forEachIndexed { i, plan ->
                         // 365 days counts as 12 months, so 180 000 shows as 15 000 / month.
                         val months = maxOf(1, Math.round(plan.days / 30.0).toInt())
-                        val perMonth = plan.price / months
+                        val price = promo?.let { discounted(plan.price, it.percent) } ?: plan.price
+                        val perMonth = price / months
                         val saving = ((1 - (plan.price.toDouble() / plan.days) / perDayBase) * 100).toInt()
                         Box(Modifier.appear(6 + i)) {
                             PlanRow(
                                 title = planTitle(plan.days),
-                                sub = stringResource(R.string.pay_total, formatMoney(plan.price), info.currency),
+                                sub = stringResource(R.string.pay_total, formatMoney(price), info.currency) +
+                                    (if (price != plan.price) " (${formatMoney(plan.price)})" else ""),
                                 price = formatMoney(perMonth),
                                 unit = stringResource(R.string.per_month_unit, info.currency),
                                 selected = plan.id == chosen?.id,
@@ -189,6 +202,7 @@ fun PremiumScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                     }
+                    if (signedIn) PromoBox(promo, onApplyPromo, onClearPromo)
                 }
             }
         }
@@ -206,8 +220,83 @@ fun PremiumScreen(
         }
         Text(
             stringResource(R.string.pay_manual_note), color = TulporColors.Text3, fontSize = 11.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = if (onSupport == null) 12.dp else 0.dp),
         )
+        if (onSupport != null) {
+            androidx.compose.material3.TextButton(onClick = onSupport, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.support_question), color = TulporColors.Gold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+/** "Have a promo code?" — collapsed link, then a field; an applied code shows as a chip. */
+@Composable
+private fun PromoBox(
+    promo: uz.tulpor.vpn.data.PromoCheck?,
+    onApply: suspend (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var open by rememberSaveable { mutableStateOf(false) }
+    var code by rememberSaveable { mutableStateOf("") }
+    var busy by androidx.compose.runtime.remember { mutableStateOf(false) }
+    var error by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
+    val errors = mapOf(
+        "invalid_promo" to stringResource(R.string.promo_err_invalid),
+        "promo_expired" to stringResource(R.string.promo_err_expired),
+        "promo_used_up" to stringResource(R.string.promo_err_used_up),
+        "promo_already_used" to stringResource(R.string.promo_err_already),
+    )
+    val generic = stringResource(R.string.login_err_network)
+    when {
+        promo != null -> Row(
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), selected = true).padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Check, null, tint = TulporColors.Green, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                listOfNotNull(
+                    promo.code,
+                    if (promo.percent > 0) "−${promo.percent}%" else null,
+                    if (promo.bonusDays > 0) stringResource(R.string.promo_bonus_days, promo.bonusDays) else null,
+                ).joinToString(" · "),
+                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, null, tint = TulporColors.Text2) }
+        }
+        !open -> androidx.compose.material3.TextButton(onClick = { open = true }) {
+            Text(stringResource(R.string.promo_have), color = TulporColors.Gold, fontSize = 14.sp)
+        }
+        else -> Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.OutlinedTextField(
+                    code, { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' }.take(20); error = null },
+                    singleLine = true, label = { Text(stringResource(R.string.promo_code)) },
+                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = TulporColors.Gold, unfocusedBorderColor = Color.White.copy(alpha = .18f),
+                        cursorColor = TulporColors.Gold, focusedLabelColor = TulporColors.Gold,
+                    ),
+                )
+                Spacer(Modifier.width(8.dp))
+                if (busy) {
+                    CircularProgressIndicator(color = TulporColors.Gold, modifier = Modifier.size(28.dp))
+                } else {
+                    androidx.compose.material3.TextButton(enabled = code.length >= 3, onClick = {
+                        scope.launch {
+                            busy = true; error = null
+                            runCatching { onApply(code) }
+                                .onSuccess { open = false; code = "" }
+                                .onFailure { e -> error = (e as? uz.tulpor.vpn.data.AccountException)?.code?.let { errors[it] } ?: generic }
+                            busy = false
+                        }
+                    }) { Text(stringResource(R.string.promo_apply), color = TulporColors.Gold) }
+                }
+            }
+            error?.let { Text(it, color = TulporColors.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+        }
     }
 }
 

@@ -67,6 +67,7 @@ object Routes {
     const val ACCOUNT = "account"
     const val PAY = "pay/{plan}"
     const val ADMIN = "admin"
+    const val INVITE = "invite"
 }
 
 @Composable
@@ -92,6 +93,20 @@ fun TulporRoot(
     // VPN works only with an active subscription; servers come with the account.
     val active = account?.active == true || !vm.accountEnabled
     val running = status is VpnStatus.Connected || status == VpnStatus.Connecting
+    val payInfo by vm.paymentInfo.collectAsStateWithLifecycle()
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val support = payInfo?.support.orEmpty()
+    val openSupport: (() -> Unit)? = if (support.isBlank()) null else {
+        { runCatching { uriHandler.openUri("https://t.me/$support") } }
+    }
+    // Hours left when the subscription ends within 3 days (for the renewal banner).
+    val endsInHours = account?.takeIf { it.active }?.let { a ->
+        runCatching {
+            val end = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(a.expiresAt)!!.time
+            (end - System.currentTimeMillis()) / 3_600_000L
+        }.getOrNull()
+    }?.takeIf { it in 0..72 }
 
     LaunchedEffect(Unit) {
         vm.messages.collect {
@@ -137,6 +152,7 @@ fun TulporRoot(
                         onToggle = { if (!active && !running) nav.navigate(Routes.PREMIUM) else onToggleVpn() },
                         onOpenServers = { if (!active) nav.navigate(Routes.PREMIUM) else nav.navigateTab(Routes.SERVERS) },
                         onOpenPremium = { nav.navigate(Routes.PREMIUM) },
+                        endsInHours = endsInHours,
                     )
                 }
                 composable(Routes.SERVERS) {
@@ -155,6 +171,9 @@ fun TulporRoot(
                         account = account,
                         onOpenAccount = { nav.navigate(Routes.ACCOUNT) },
                         onOpenAdmin = { nav.navigate(Routes.ADMIN) },
+                        onOpenInvite = { nav.navigate(Routes.INVITE) },
+                        referralDays = payInfo?.referralDays ?: 0,
+                        onSupport = openSupport,
                     )
                 }
                 composable(
@@ -181,7 +200,11 @@ fun TulporRoot(
                     popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
                 ) {
                     val payments by vm.payments.collectAsStateWithLifecycle()
+                    val devices by vm.devices.collectAsStateWithLifecycle()
+                    LaunchedEffect(account?.email) { if (account != null) vm.loadDevices() }
                     uz.tulpor.vpn.ui.settings.AccountScreen(
+                        devices = devices,
+                        onRemoveDevice = { vm.removeDevice(it) },
                         account = account,
                         payments = payments,
                         onRenew = { nav.navigate(Routes.PREMIUM) },
@@ -189,6 +212,20 @@ fun TulporRoot(
                         onVerify = { e, c -> vm.verifyLogin(e, c) },
                         onLogout = { vm.logout() },
                         onBack = { nav.popBackStack() },
+                    )
+                }
+                composable(
+                    Routes.INVITE,
+                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(180)) },
+                    exitTransition = { fadeOut(tween(120)) },
+                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(160)) },
+                ) {
+                    val referral by vm.referral.collectAsStateWithLifecycle()
+                    val failed by vm.referralFailed.collectAsStateWithLifecycle()
+                    LaunchedEffect(Unit) { vm.loadReferral() }
+                    uz.tulpor.vpn.ui.invite.InviteScreen(
+                        referral = referral, loadFailed = failed, downloadUrl = vm.downloadUrl,
+                        onEnterCode = { vm.enterReferral(it) }, onRetry = { vm.loadReferral() }, onBack = { nav.popBackStack() },
                     )
                 }
                 composable(
@@ -205,8 +242,13 @@ fun TulporRoot(
                     val info by vm.paymentInfo.collectAsStateWithLifecycle()
                     val failed by vm.paymentInfoFailed.collectAsStateWithLifecycle()
                     val payments by vm.payments.collectAsStateWithLifecycle()
+                    val promo by vm.promo.collectAsStateWithLifecycle()
                     LaunchedEffect(Unit) { vm.loadPaymentInfo() }
                     PremiumScreen(
+                        promo = promo,
+                        onApplyPromo = { vm.applyPromo(it) },
+                        onClearPromo = vm::clearPromo,
+                        onSupport = openSupport,
                         info = info, loadFailed = failed || !vm.accountEnabled, signedIn = account != null,
                         lastPayment = payments.firstOrNull(),
                         onContinue = { plan -> nav.navigate("pay/${plan.id}") },
@@ -226,6 +268,7 @@ fun TulporRoot(
                         uz.tulpor.vpn.ui.premium.PaymentScreen(
                             plan = plan, info = info!!,
                             onSubmit = { id, jpeg -> vm.submitPayment(id, jpeg) },
+                            promo = vm.promo.collectAsStateWithLifecycle().value,
                             onDone = { nav.popBackStack(Routes.HOME, inclusive = false) },
                             onBack = { nav.popBackStack() },
                         )

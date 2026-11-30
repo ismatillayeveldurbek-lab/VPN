@@ -63,6 +63,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun logout() = viewModelScope.launch {
         tapp.account.logout()
         _payments.value = emptyList()
+        _devices.value = null
+        _referral.value = null
+        _promo.value = null
     }
 
     private val _paymentInfo = kotlinx.coroutines.flow.MutableStateFlow<uz.tulpor.vpn.data.PaymentInfo?>(null)
@@ -90,6 +93,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         override suspend fun userAction(id: Long, action: String, body: String) = acc.admin { adminUserAction(it, id, action, body) }
         override suspend fun settings() = acc.admin { adminSettings(it) }
         override suspend fun saveSettings(s: uz.tulpor.vpn.data.AdminSettings) = acc.admin { adminSaveSettings(it, s) }
+        override suspend fun stats() = acc.admin { adminStats(it) }
+        override suspend fun promos() = acc.admin { adminPromos(it) }
+        override suspend fun createPromo(code: String, percent: Int, bonusDays: Int, maxUses: Int, validDays: Int) =
+            acc.admin { adminCreatePromo(it, code, percent, bonusDays, maxUses, validDays) }
+        override suspend fun setPromoActive(code: String, active: Boolean) = acc.admin { adminSetPromoActive(it, code, active) }
+        override suspend fun deletePromo(code: String) = acc.admin { adminDeletePromo(it, code) }
         override suspend fun release() = acc.admin { adminRelease(it) }
         override suspend fun releaseMeta(notes: String, required: Boolean) = acc.admin { adminReleaseMeta(it, notes, required) }
         override suspend fun uploadRelease(uri: android.net.Uri, notes: String, required: Boolean, onProgress: (Float) -> Unit): uz.tulpor.vpn.data.Release? {
@@ -102,14 +111,65 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun submitPayment(planId: String, jpeg: ByteArray) {
-        tapp.account.submitPayment(planId, jpeg)
+        tapp.account.submitPayment(planId, jpeg, _promo.value?.code.orEmpty())
+        _promo.value = null
         _payments.value = tapp.account.payments()
     }
+
+    // --- promo code chosen on the Premium screen (used by the payment that follows) ---
+    private val _promo = kotlinx.coroutines.flow.MutableStateFlow<uz.tulpor.vpn.data.PromoCheck?>(null)
+    val promo: StateFlow<uz.tulpor.vpn.data.PromoCheck?> = _promo
+
+    /** Throws [uz.tulpor.vpn.data.AccountException] with the reason when the code can't be used. */
+    suspend fun applyPromo(code: String) {
+        _promo.value = tapp.account.session { checkPromo(it, code.trim(), "") }
+    }
+
+    fun clearPromo() { _promo.value = null }
+
+    // --- devices ---
+    private val _devices = kotlinx.coroutines.flow.MutableStateFlow<uz.tulpor.vpn.data.Devices?>(null)
+    val devices: StateFlow<uz.tulpor.vpn.data.Devices?> = _devices
+
+    fun loadDevices() = viewModelScope.launch {
+        runCatching { tapp.account.session { devices(it) } }.onSuccess { _devices.value = it }
+    }
+
+    fun removeDevice(d: uz.tulpor.vpn.data.Device) = viewModelScope.launch {
+        runCatching { tapp.account.session { removeDevice(it, d.id) } }
+            .onFailure { say(R.string.login_err_network) }
+        loadDevices()
+    }
+
+    // --- invite friends ---
+    private val _referral = kotlinx.coroutines.flow.MutableStateFlow<uz.tulpor.vpn.data.Referral?>(null)
+    val referral: StateFlow<uz.tulpor.vpn.data.Referral?> = _referral
+    private val _referralFailed = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val referralFailed: StateFlow<Boolean> = _referralFailed
+
+    fun loadReferral() = viewModelScope.launch {
+        _referralFailed.value = false
+        runCatching { tapp.account.session { referral(it) } }
+            .onSuccess { _referral.value = it }
+            .onFailure { if (_referral.value == null) _referralFailed.value = true }
+    }
+
+    suspend fun enterReferral(code: String) {
+        _referral.value = tapp.account.session { enterReferral(it, code) }
+    }
+
+    /** Public download page on the server (shared in invite messages). */
+    val downloadUrl: String
+        get() = runCatching { "http://" + java.net.URL(uz.tulpor.vpn.BuildConfig.API_URL).host + "/" }.getOrDefault("")
 
     /** Refreshes plan and personal servers (called when the app comes to the foreground). */
     fun refreshAccount() = viewModelScope.launch {
         tapp.account.refresh()
-        if (accountEnabled) _payments.value = tapp.account.payments()
+        if (accountEnabled) {
+            _payments.value = tapp.account.payments()
+            // Support contact, device limit and invite bonus come with the plans.
+            runCatching { tapp.account.plans() }.onSuccess { _paymentInfo.value = it }
+        }
     }
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)

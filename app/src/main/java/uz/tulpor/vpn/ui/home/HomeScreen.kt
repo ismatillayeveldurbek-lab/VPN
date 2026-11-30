@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,6 +94,7 @@ import uz.tulpor.vpn.ui.components.GoldBrush
 import uz.tulpor.vpn.ui.components.PingBars
 import uz.tulpor.vpn.ui.components.bouncyClickable
 import uz.tulpor.vpn.ui.components.glass
+import uz.tulpor.vpn.ui.components.appear
 import uz.tulpor.vpn.ui.components.shimmerBrush
 import uz.tulpor.vpn.ui.theme.TulporColors
 import uz.tulpor.vpn.vpn.Traffic
@@ -109,6 +111,8 @@ fun HomeScreen(
     onOpenServers: () -> Unit,
     onOpenPremium: () -> Unit,
     active: Boolean = true,
+    /** Hours of subscription left when it ends within 3 days, else null. */
+    endsInHours: Long? = null,
 ) {
     val connected = status is VpnStatus.Connected
     val busy = status is VpnStatus.Connecting || status is VpnStatus.Disconnecting
@@ -189,7 +193,31 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
+        if (active && endsInHours != null) {
+            ExpiryBanner(endsInHours, onOpenPremium)
+            Spacer(Modifier.height(10.dp))
+        }
         ServerCard(server = server, ping = serverPing, hasServers = hasServers, active = active, onClick = onOpenServers)
+    }
+}
+
+/** "Subscription ends in 2 days — Renew", shown during the last 3 days. */
+@Composable
+private fun ExpiryBanner(hours: Long, onRenew: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().appear(0)
+            .bouncyClickable(RoundedCornerShape(16.dp), onClick = onRenew)
+            .glass(RoundedCornerShape(16.dp), selected = true)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Schedule, null, tint = TulporColors.Gold, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            if (hours >= 24) stringResource(R.string.expiry_days, ((hours + 12) / 24).toInt()) else stringResource(R.string.expiry_hours, maxOf(1, hours.toInt())),
+            fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2,
+        )
+        Text(stringResource(R.string.account_extend), color = TulporColors.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
     }
 }
 

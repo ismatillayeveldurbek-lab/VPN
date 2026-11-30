@@ -87,6 +87,24 @@ Karta raqami, karta egasi, tariflar, sinov muddati va xabar emailini **admin pan
 Foydalanuvchilar ilovani ochganda "Yangi versiya" oynasini ko'radi → **Yangilash** → **O'rnatish**. Birinchi marta Android "Noma'lum ilovalarni o'rnatish" ruxsatini so'raydi. Yangi APK albatta **o'sha imzo kaliti** bilan imzolangan bo'lishi kerak.
 Fayl serverda: `/var/lib/tulpor/release/`.
 
+### Sotuv funksiyalari (admin panel)
+| Bo'lim | Nima qiladi |
+|---|---|
+| **Statistika** | Bugungi, 7 va 30 kunlik tushum; faol obunachilar; yangi foydalanuvchilar; 14 kunlik grafiklar |
+| **Promo-kodlar** | Chegirma (%) yoki qo'shimcha kun beradigan kod; necha marta ishlatilishi va muddatini belgilaysiz; o'chirib qo'yish mumkin |
+| **Sozlamalar → Valyuta** | Narxlar yonidagi yozuv: `rubl`, `₽` yoki `so'm` |
+| **Sozlamalar → Telegram yordam** | Ilovadagi "Yordam" tugmasi va yuklab olish sahifasidagi havola (masalan `@tulpor_support`) |
+| **Sozlamalar → Qurilmalar soni** | Bitta akkaunt nechta telefonda ishlaydi (standart 3). Ortiqchasi kirsa, eng uzoq ishlatilmagani chiqariladi |
+| **Sozlamalar → Taklif bonusi** | Do'st taklif kodi bilan birinchi marta to'lasa, ikkalasiga shuncha kun (standart 7) |
+
+- Obuna tugashidan **3 kun** va **1 kun** oldin hamda tugaganda foydalanuvchiga avtomatik email boradi.
+- Foydalanuvchi o'z qurilmalarini ilovada ko'radi va keraksizini chiqarib yuboradi (Sozlamalar → Hisob).
+
+### Yuklab olish sahifasi (reklama uchun havola)
+- Manzil: `http://<server-IP>/` (sertifikat ogohlantirishisiz ochiladi).
+- Sahifada logotip, narxlar, **APK yuklab olish** tugmasi, o'rnatish yo'riqnomasi va Telegram havolasi bor (o'zbekcha/ruscha).
+- Tugma admin panel → Yangilanish'da e'lon qilingan oxirgi APK ni beradi.
+
 ### Bepul foydalanish yo'q
 VPN faqat faol obunasi borlarga ishlaydi. Yangi foydalanuvchiga bepul kunlar berilmasligi uchun Admin panel → Sozlamalar → **Sinov muddati = 0**.
 

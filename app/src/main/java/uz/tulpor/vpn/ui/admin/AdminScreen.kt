@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,6 +102,21 @@ interface AdminActions {
     suspend fun release(): uz.tulpor.vpn.data.Release?
     suspend fun releaseMeta(notes: String, required: Boolean): uz.tulpor.vpn.data.Release?
     suspend fun uploadRelease(uri: android.net.Uri, notes: String, required: Boolean, onProgress: (Float) -> Unit): uz.tulpor.vpn.data.Release?
+    suspend fun stats(): uz.tulpor.vpn.data.Stats
+    suspend fun promos(): List<uz.tulpor.vpn.data.Promo>
+    suspend fun createPromo(code: String, percent: Int, bonusDays: Int, maxUses: Int, validDays: Int)
+    suspend fun setPromoActive(code: String, active: Boolean)
+    suspend fun deletePromo(code: String)
+}
+
+/** Admin tabs, in the order they are shown. */
+object AdminTab {
+    const val STATS = 0
+    const val PAYMENTS = 1
+    const val USERS = 2
+    const val PROMOS = 3
+    const val SETTINGS = 4
+    const val RELEASE = 5
 }
 
 /** In-app admin panel, shown only to the configured admin email. */
@@ -112,21 +129,27 @@ fun AdminScreen(actions: AdminActions, onBack: () -> Unit, initialTab: Int = 0) 
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
             Text(stringResource(R.string.admin_title), style = MaterialTheme.typography.titleLarge, maxLines = 1,
                 modifier = Modifier.weight(1f))
-            if (tab < 2) IconButton(onClick = { refresh++ }) { Icon(Icons.Rounded.Refresh, null, tint = TulporColors.Text2) }
+            if (tab <= AdminTab.PROMOS) IconButton(onClick = { refresh++ }) { Icon(Icons.Rounded.Refresh, null, tint = TulporColors.Text2) }
         }
-        SegmentedControl(
-            options = listOf(
-                stringResource(R.string.admin_tab_payments), stringResource(R.string.admin_tab_users),
-                stringResource(R.string.admin_tab_settings), stringResource(R.string.admin_tab_release),
-            ),
-            selected = tab, onSelect = { tab = it },
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+        // Six sections don't fit a segmented control on a phone: a scrollable row of chips.
+        val tabNames = listOf(
+            stringResource(R.string.admin_tab_stats), stringResource(R.string.admin_tab_payments), stringResource(R.string.admin_tab_users),
+            stringResource(R.string.admin_tab_promos), stringResource(R.string.admin_tab_settings), stringResource(R.string.admin_tab_release),
         )
+        val tabScroll = rememberScrollState()
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(tabScroll).padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            tabNames.forEachIndexed { i, name -> FilterChip(name, tab == i) { tab = i } }
+        }
         AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "admintab") { t ->
             when (t) {
-                0 -> PaymentsTab(actions, refresh)
-                1 -> UsersTab(actions, refresh)
-                2 -> SettingsTab(actions)
+                AdminTab.STATS -> StatsTab(actions, refresh)
+                AdminTab.PAYMENTS -> PaymentsTab(actions, refresh)
+                AdminTab.USERS -> UsersTab(actions, refresh)
+                AdminTab.PROMOS -> PromosTab(actions, refresh)
+                AdminTab.SETTINGS -> SettingsTab(actions)
                 else -> ReleaseTab(actions)
             }
         }
@@ -352,6 +375,10 @@ private fun SettingsTab(actions: AdminActions) {
     var holder by remember { mutableStateOf("") }
     var trial by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf("") }
+    var support by remember { mutableStateOf("") }
+    var devices by remember { mutableStateOf("") }
+    var referral by remember { mutableStateOf("") }
     val plans = remember { mutableStateListOf<Pair<String, String>>() }
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -362,10 +389,16 @@ private fun SettingsTab(actions: AdminActions) {
         "invalid_trial" to stringResource(R.string.admin_err_trial),
         "invalid_email" to stringResource(R.string.login_err_email),
         "invalid_holder" to stringResource(R.string.admin_err_holder),
+        "invalid_currency" to stringResource(R.string.admin_err_currency),
+        "invalid_support" to stringResource(R.string.admin_err_support),
+        "invalid_devices" to stringResource(R.string.admin_err_devices),
+        "invalid_referral" to stringResource(R.string.admin_err_referral),
     )
 
     fun fill(s: AdminSettings) {
         card = s.card; holder = s.holder; trial = s.trialDays.toString(); email = s.adminEmail
+        currency = s.currency; support = if (s.support.isBlank()) "" else "@" + s.support
+        devices = s.deviceLimit.toString(); referral = s.referralDays.toString()
         plans.clear(); plans.addAll(s.plans.map { it.days.toString() to it.price.toString() })
         loaded = true
     }
@@ -395,6 +428,13 @@ private fun SettingsTab(actions: AdminActions) {
             TextButton(onClick = { plans.add("" to "") }) { Text(stringResource(R.string.admin_add_plan), color = TulporColors.Gold) }
         }
         Field(stringResource(R.string.admin_trial), trial, KeyboardType.Number) { trial = it.filter(Char::isDigit).take(3) }
+        Field(stringResource(R.string.admin_currency), currency) { currency = it.take(12) }
+        Text(stringResource(R.string.admin_currency_hint), color = TulporColors.Text3, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+        Field(stringResource(R.string.admin_support), support) { support = it.trim() }
+        Text(stringResource(R.string.admin_support_hint), color = TulporColors.Text3, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+        Field(stringResource(R.string.admin_devices), devices, KeyboardType.Number) { devices = it.filter(Char::isDigit).take(2) }
+        Field(stringResource(R.string.admin_referral), referral, KeyboardType.Number) { referral = it.filter(Char::isDigit).take(3) }
+        Text(stringResource(R.string.admin_referral_hint), color = TulporColors.Text3, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
         Field(stringResource(R.string.admin_email), email, KeyboardType.Email) { email = it.trim() }
         Text(stringResource(R.string.admin_email_hint), color = TulporColors.Text3, fontSize = 12.sp)
         Spacer(Modifier.height(16.dp))
@@ -407,6 +447,8 @@ private fun SettingsTab(actions: AdminActions) {
                 saving = true; message = null
                 val s = AdminSettings(
                     card = card, holder = holder, trialDays = trial.toIntOrNull() ?: -1, adminEmail = email,
+                    currency = currency.trim(), support = support, deviceLimit = devices.toIntOrNull() ?: 0,
+                    referralDays = referral.toIntOrNull() ?: -1,
                     plans = plans.map { (d, p) -> AdminPlan(d.toIntOrNull() ?: 0, p.toIntOrNull() ?: 0) },
                 )
                 runCatching { actions.saveSettings(s) }
@@ -420,6 +462,184 @@ private fun SettingsTab(actions: AdminActions) {
 }
 
 // --- small pieces ------------------------------------------------------------------------
+
+// --- statistics ---------------------------------------------------------------------------
+
+@Composable
+private fun StatsTab(actions: AdminActions, refresh: Int) {
+    var stats by remember { mutableStateOf<uz.tulpor.vpn.data.Stats?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(refresh) {
+        runCatching { actions.stats() }.onSuccess { stats = it; error = null }.onFailure { error = errorText(it) }
+    }
+    val s = stats
+    if (s == null) {
+        if (error != null) Message(stringResource(R.string.admin_error, error!!)) else Loading()
+        return
+    }
+    val cur = " " + s.currency
+    fun money(n: Int) = uz.tulpor.vpn.ui.premium.formatMoney(n)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        StatGrid(
+            listOf(
+                money(s.revenueToday) + cur to stringResource(R.string.stat_rev_today),
+                money(s.revenue30d) + cur to stringResource(R.string.stat_rev_30),
+                s.active.toString() to stringResource(R.string.stat_active),
+                s.newToday.toString() to stringResource(R.string.stat_new_today),
+                s.pending.toString() to stringResource(R.string.stat_pending),
+                s.expiring3d.toString() to stringResource(R.string.stat_expiring),
+            )
+        )
+        Spacer(Modifier.height(12.dp))
+        BarChart(stringResource(R.string.stat_chart_revenue), s.daily.map { it.date to it.revenue })
+        Spacer(Modifier.height(12.dp))
+        BarChart(stringResource(R.string.stat_chart_users), s.daily.map { it.date to it.users })
+        Spacer(Modifier.height(12.dp))
+        StatGrid(
+            listOf(
+                money(s.revenue7d) + cur to stringResource(R.string.stat_rev_7),
+                money(s.revenueAll) + cur to stringResource(R.string.stat_rev_all),
+                s.users.toString() to stringResource(R.string.stat_users),
+                s.paying.toString() to stringResource(R.string.stat_paying),
+                s.devices.toString() to stringResource(R.string.stat_devices),
+                s.referrals.toString() to stringResource(R.string.stat_referrals),
+                s.promoPayments.toString() to stringResource(R.string.stat_promo),
+                s.new30d.toString() to stringResource(R.string.stat_new_30),
+            )
+        )
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+@Composable
+private fun StatGrid(items: List<Pair<String, String>>) {
+    items.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { (value, label) ->
+                Column(Modifier.weight(1f).glass(RoundedCornerShape(16.dp)).padding(14.dp)) {
+                    androidx.compose.foundation.text.BasicText(
+                        value, maxLines = 1, softWrap = false, color = { TulporColors.Text1 },
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(13.sp, 22.sp, 0.5.sp),
+                        style = androidx.compose.ui.text.TextStyle(fontWeight = FontWeight.Bold),
+                    )
+                    Text(label, color = TulporColors.Text3, fontSize = 12.sp, maxLines = 2, lineHeight = 15.sp)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Simple gold bars, one per day, with the newest day on the right. */
+@Composable
+private fun BarChart(title: String, values: List<Pair<String, Int>>) {
+    val max = (values.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(14.dp)) {
+        Text(title, color = TulporColors.Text2, fontSize = 13.sp)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+            values.forEach { (_, v) ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight(maxOf(0.02f, v.toFloat() / max))
+                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                        .background(uz.tulpor.vpn.ui.components.GoldBrush)
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(values.firstOrNull()?.first.orEmpty(), color = TulporColors.Text3, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.stat_max, uz.tulpor.vpn.ui.premium.formatMoney(values.maxOfOrNull { it.second } ?: 0)),
+                color = TulporColors.Text3, fontSize = 11.sp)
+            Spacer(Modifier.weight(1f))
+            Text(values.lastOrNull()?.first.orEmpty(), color = TulporColors.Text3, fontSize = 11.sp)
+        }
+    }
+}
+
+// --- promo codes --------------------------------------------------------------------------
+
+@Composable
+private fun PromosTab(actions: AdminActions, refresh: Int) {
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<uz.tulpor.vpn.data.Promo>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var code by remember { mutableStateOf("") }
+    var percent by remember { mutableStateOf("20") }
+    var days by remember { mutableStateOf("0") }
+    var maxUses by remember { mutableStateOf("0") }
+    var valid by remember { mutableStateOf("0") }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val errs = mapOf(
+        "invalid_promo" to stringResource(R.string.admin_promo_err_invalid),
+        "promo_exists" to stringResource(R.string.admin_promo_err_exists),
+    )
+    val createdText = stringResource(R.string.admin_promo_created)
+    LaunchedEffect(refresh, reload) {
+        runCatching { actions.promos() }.onSuccess { items = it; error = null }.onFailure { error = errorText(it) }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(14.dp)) {
+            Text(stringResource(R.string.admin_promo_new), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Field(stringResource(R.string.admin_promo_code), code) { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '-' }.take(20) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { Field(stringResource(R.string.admin_promo_percent), percent, KeyboardType.Number) { percent = it.filter(Char::isDigit).take(2) } }
+                Box(Modifier.weight(1f)) { Field(stringResource(R.string.admin_promo_days), days, KeyboardType.Number) { days = it.filter(Char::isDigit).take(3) } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { Field(stringResource(R.string.admin_promo_max), maxUses, KeyboardType.Number) { maxUses = it.filter(Char::isDigit).take(5) } }
+                Box(Modifier.weight(1f)) { Field(stringResource(R.string.admin_promo_valid), valid, KeyboardType.Number) { valid = it.filter(Char::isDigit).take(4) } }
+            }
+            message?.let { (t, ok) -> Text(t, color = if (ok) TulporColors.Green else TulporColors.Red, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+            GoldButton(stringResource(R.string.admin_promo_create)) {
+                scope.launch {
+                    runCatching {
+                        actions.createPromo(code, percent.toIntOrNull() ?: 0, days.toIntOrNull() ?: 0, maxUses.toIntOrNull() ?: 0, valid.toIntOrNull() ?: 0)
+                    }.onSuccess { message = createdText to true; code = ""; reload++ }
+                        .onFailure { e -> message = ((e as? AccountException)?.code?.let { errs[it] } ?: errorText(e)) to false }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val list = items
+        when {
+            list == null && error != null -> Message(stringResource(R.string.admin_error, error!!))
+            list == null -> Loading()
+            list.isEmpty() -> Message(stringResource(R.string.admin_promo_none))
+            else -> list.forEach { p ->
+                Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass(RoundedCornerShape(16.dp)).padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.code, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+                        val full = p.maxUses > 0 && p.used >= p.maxUses
+                        val ok = p.active && !full
+                        Text(
+                            stringResource(if (!p.active) R.string.admin_promo_off else if (full) R.string.admin_promo_full else R.string.admin_promo_on),
+                            color = if (ok) TulporColors.Green else TulporColors.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Text(
+                        listOfNotNull(
+                            if (p.percent > 0) "−${p.percent}%" else null,
+                            if (p.bonusDays > 0) stringResource(R.string.promo_bonus_days, p.bonusDays) else null,
+                            stringResource(R.string.admin_promo_used, p.used, if (p.maxUses > 0) p.maxUses.toString() else "∞"),
+                            p.expiresAt.takeIf { it.isNotBlank() && !it.startsWith("0001") }?.let { uz.tulpor.vpn.ui.settings.shortDate(it) },
+                        ).joinToString(" · "),
+                        color = TulporColors.Text3, fontSize = 13.sp,
+                    )
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallButton(stringResource(if (p.active) R.string.admin_promo_disable else R.string.admin_promo_enable)) {
+                            scope.launch { runCatching { actions.setPromoActive(p.code, !p.active) }; reload++ }
+                        }
+                        SmallButton(stringResource(R.string.admin_promo_delete), danger = true) {
+                            scope.launch { runCatching { actions.deletePromo(p.code) }; reload++ }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
 
 // --- release ------------------------------------------------------------------------------
 

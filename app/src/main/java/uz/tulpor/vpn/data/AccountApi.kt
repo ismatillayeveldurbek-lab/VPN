@@ -33,7 +33,73 @@ data class PaymentInfo(
     val holder: String = "",
     val currency: String = "so'm",
     val plans: List<Plan> = emptyList(),
+    val support: String = "",
+    val deviceLimit: Int = 3,
+    val referralDays: Int = 0,
 )
+
+@Serializable
+data class Device(
+    val id: Long,
+    val name: String = "",
+    val createdAt: String = "",
+    val lastSeen: String = "",
+    val current: Boolean = false,
+)
+
+@Serializable
+data class Devices(val devices: List<Device> = emptyList(), val limit: Int = 3)
+
+@Serializable
+data class Referral(
+    val code: String = "",
+    val invited: Int = 0,
+    val rewarded: Int = 0,
+    val bonusDays: Int = 0,
+    val canEnter: Boolean = false,
+    val entered: Boolean = false,
+)
+
+@Serializable
+data class PromoCheck(val code: String, val percent: Int = 0, val bonusDays: Int = 0, val price: Int? = null)
+
+@Serializable
+data class Promo(
+    val code: String,
+    val percent: Int = 0,
+    val bonusDays: Int = 0,
+    val maxUses: Int = 0,
+    val used: Int = 0,
+    val expiresAt: String = "",
+    val active: Boolean = true,
+)
+
+@Serializable
+data class DayStat(val date: String, val revenue: Int = 0, val users: Int = 0)
+
+@Serializable
+data class Stats(
+    val currency: String = "",
+    val users: Int = 0,
+    val active: Int = 0,
+    val paying: Int = 0,
+    val newToday: Int = 0,
+    val new7d: Int = 0,
+    val new30d: Int = 0,
+    val revenueToday: Int = 0,
+    val revenue7d: Int = 0,
+    val revenue30d: Int = 0,
+    val revenueAll: Int = 0,
+    val pending: Int = 0,
+    val expiring3d: Int = 0,
+    val devices: Int = 0,
+    val referrals: Int = 0,
+    val promoPayments: Int = 0,
+    val daily: List<DayStat> = emptyList(),
+)
+
+@Serializable
+private data class PromosResponse(val promos: List<Promo> = emptyList())
 
 @Serializable
 data class Payment(
@@ -45,6 +111,8 @@ data class Payment(
     val status: String,
     val note: String = "",
     val createdAt: String = "",
+    val promo: String = "",
+    val bonusDays: Int = 0,
 ) {
     val pending get() = status == "pending"
     val approved get() = status == "approved"
@@ -81,6 +149,9 @@ data class AdminSettings(
     val plans: List<AdminPlan> = emptyList(),
     val trialDays: Int = 0,
     val adminEmail: String = "",
+    val support: String = "",
+    val deviceLimit: Int = 3,
+    val referralDays: Int = 7,
 )
 
 @Serializable
@@ -149,9 +220,11 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
         post("/api/auth/request", """{"email":${q(email)}}""")
     }
 
-    /** Returns the session token and account. */
-    suspend fun verify(email: String, code: String): Pair<String, Account> {
-        val r = json.decodeFromString<VerifyResponse>(post("/api/auth/verify", """{"email":${q(email)},"code":${q(code)}}"""))
+    /** Returns the session token and account; [device] names this phone in the device list. */
+    suspend fun verify(email: String, code: String, device: String = ""): Pair<String, Account> {
+        val r = json.decodeFromString<VerifyResponse>(
+            post("/api/auth/verify", """{"email":${q(email)},"code":${q(code)},"device":${q(device)}}""")
+        )
         return r.token to r.account
     }
 
@@ -159,11 +232,48 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
 
     suspend fun plans(): PaymentInfo = json.decodeFromString(request("GET", "/api/plans", null, null))
 
-    /** Uploads a receipt photo (JPEG bytes) for [planId]; the admin reviews it. */
-    suspend fun submitPayment(token: String, planId: String, jpeg: ByteArray): Payment =
+    /** Uploads a receipt photo (JPEG bytes) for [planId] (with an optional [promo]); the admin reviews it. */
+    suspend fun submitPayment(token: String, planId: String, jpeg: ByteArray, promo: String = ""): Payment =
         json.decodeFromString<PaymentResponse>(
-            request("POST", "/api/payments?plan=" + java.net.URLEncoder.encode(planId, "UTF-8"), jpeg, token, "image/jpeg")
+            request(
+                "POST",
+                "/api/payments?plan=" + enc(planId) + (if (promo.isNotBlank()) "&promo=" + enc(promo) else ""),
+                jpeg, token, "image/jpeg",
+            )
         ).payment
+
+    suspend fun devices(token: String): Devices = json.decodeFromString(request("GET", "/api/devices", null, token))
+
+    suspend fun removeDevice(token: String, id: Long) {
+        request("DELETE", "/api/devices/$id", null, token)
+    }
+
+    suspend fun referral(token: String): Referral = json.decodeFromString(request("GET", "/api/referral", null, token))
+
+    suspend fun enterReferral(token: String, code: String): Referral =
+        json.decodeFromString(request("POST", "/api/referral", """{"code":${q(code)}}""".toByteArray(), token))
+
+    suspend fun checkPromo(token: String, code: String, planId: String): PromoCheck = json.decodeFromString(
+        request("POST", "/api/promo/check", """{"code":${q(code)},"plan":${q(planId)}}""".toByteArray(), token)
+    )
+
+    suspend fun adminStats(token: String): Stats = json.decodeFromString(request("GET", "/admin/api/stats", null, token))
+
+    suspend fun adminPromos(token: String): List<Promo> =
+        json.decodeFromString<PromosResponse>(request("GET", "/admin/api/promos", null, token)).promos
+
+    suspend fun adminCreatePromo(token: String, code: String, percent: Int, bonusDays: Int, maxUses: Int, validDays: Int) {
+        val body = """{"code":${q(code)},"percent":$percent,"bonusDays":$bonusDays,"maxUses":$maxUses,"validDays":$validDays}"""
+        request("POST", "/admin/api/promos", body.toByteArray(), token)
+    }
+
+    suspend fun adminSetPromoActive(token: String, code: String, active: Boolean) {
+        request("POST", "/admin/api/promos/${enc(code)}/active", """{"active":$active}""".toByteArray(), token)
+    }
+
+    suspend fun adminDeletePromo(token: String, code: String) {
+        request("DELETE", "/admin/api/promos/${enc(code)}", null, token)
+    }
 
     suspend fun payments(token: String): List<Payment> =
         json.decodeFromString<PaymentsResponse>(request("GET", "/api/payments", null, token)).payments
@@ -341,6 +451,8 @@ class AccountApi(private val baseUrl: String, private val pin: String) {
         token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
         return conn
     }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
     private fun q(s: String) = kotlinx.serialization.json.JsonPrimitive(s).toString()
 

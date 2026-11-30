@@ -91,7 +91,9 @@ fun PaymentScreen(
     onSubmit: suspend (planId: String, jpeg: ByteArray) -> Unit,
     onDone: () -> Unit,
     onBack: () -> Unit,
+    promo: uz.tulpor.vpn.data.PromoCheck? = null,
 ) {
+    val amount = promo?.let { discounted(plan.price, it.percent) } ?: plan.price
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
@@ -106,6 +108,10 @@ fun PaymentScreen(
         "receipt_too_large" to stringResource(R.string.pay_err_large),
         "not_an_image" to stringResource(R.string.pay_err_image),
         "payments_disabled" to stringResource(R.string.premium_note),
+        "invalid_promo" to stringResource(R.string.promo_err_invalid),
+        "promo_expired" to stringResource(R.string.promo_err_expired),
+        "promo_used_up" to stringResource(R.string.promo_err_used_up),
+        "promo_already_used" to stringResource(R.string.promo_err_already),
     )
     val generic = stringResource(R.string.login_err_network)
     val badImage = stringResource(R.string.pay_err_image)
@@ -152,9 +158,19 @@ fun PaymentScreen(
                     ) {
                         Text(planTitle(plan.days), color = TulporColors.Text2, fontSize = 14.sp)
                         Text(
-                            "${formatMoney(plan.price)} ${info.currency}",
+                            "${formatMoney(amount)} ${info.currency}",
                             fontWeight = FontWeight.Bold, fontSize = 30.sp, color = TulporColors.GoldLight,
                         )
+                        if (promo != null) {
+                            Text(
+                                listOfNotNull(
+                                    promo.code,
+                                    if (amount != plan.price) "${formatMoney(plan.price)} → ${formatMoney(amount)}" else null,
+                                    if (promo.bonusDays > 0) stringResource(R.string.promo_bonus_days, promo.bonusDays) else null,
+                                ).joinToString(" · "),
+                                color = TulporColors.Green, fontSize = 13.sp,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(16.dp))
 

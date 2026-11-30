@@ -28,6 +28,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.remember
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,16 +79,19 @@ fun AccountScreen(
     onVerify: suspend (String, String) -> Unit,
     onLogout: () -> Unit,
     onBack: () -> Unit,
+    devices: uz.tulpor.vpn.data.Devices? = null,
+    onRemoveDevice: (uz.tulpor.vpn.data.Device) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.padding(start = 8.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
             Text(stringResource(R.string.account_title), style = MaterialTheme.typography.titleLarge, maxLines = 1)
         }
-        Box(Modifier.padding(20.dp)) {
+        Box(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) {
             if (account != null) {
-                Column {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 20.dp)) {
                     AccountInfo(account, onLogout, onRenew)
+                    if (devices != null && devices.devices.isNotEmpty()) DevicesList(devices, onRemoveDevice)
                     if (payments.isNotEmpty()) PaymentsList(payments)
                 }
             } else {
@@ -239,6 +246,56 @@ internal fun LoginFlow(onRequestCode: suspend (String) -> Unit, onVerify: suspen
     }
     Spacer(Modifier.width(0.dp))
 }
+
+@Composable
+private fun DevicesList(devices: uz.tulpor.vpn.data.Devices, onRemove: (uz.tulpor.vpn.data.Device) -> Unit) {
+    var confirm by remember { mutableStateOf<uz.tulpor.vpn.data.Device?>(null) }
+    Spacer(Modifier.height(18.dp))
+    Text(
+        stringResource(R.string.devices_title, devices.devices.size, devices.limit).uppercase(), style = MaterialTheme.typography.labelMedium,
+        color = TulporColors.Text3, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+    )
+    devices.devices.forEachIndexed { i, d ->
+        Row(
+            Modifier.appear(1 + i).fillMaxWidth().padding(bottom = 8.dp).glass(RoundedCornerShape(14.dp), selected = d.current)
+                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.PhoneAndroid, null, tint = if (d.current) TulporColors.Gold else TulporColors.Text2, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(d.name.ifBlank { stringResource(R.string.device_unknown) }, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (d.current) stringResource(R.string.device_this) else stringResource(R.string.device_last_seen, shortDate(d.lastSeen)),
+                    color = if (d.current) TulporColors.Green else TulporColors.Text3, fontSize = 12.sp, maxLines = 1,
+                )
+            }
+            if (!d.current) {
+                IconButton(onClick = { confirm = d }) { Icon(Icons.Rounded.Close, stringResource(R.string.device_remove), tint = TulporColors.Text2) }
+            }
+        }
+    }
+    confirm?.let { d ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(d.name.ifBlank { stringResource(R.string.device_unknown) }) },
+            text = { Text(stringResource(R.string.device_remove_text)) },
+            confirmButton = {
+                TextButton(onClick = { onRemove(d); confirm = null }) { Text(stringResource(R.string.device_remove), color = TulporColors.Red) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
+            containerColor = Color(0xFF1D1750),
+        )
+    }
+}
+
+/** "2026-12-31T10:00:00Z" → "31.12.2026" in local time. */
+internal fun shortDate(iso: String): String = runCatching {
+    val utc = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(iso)!!
+    java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(utc)
+}.getOrDefault(iso.take(10))
 
 @Composable
 private fun PaymentsList(payments: List<uz.tulpor.vpn.data.Payment>) {

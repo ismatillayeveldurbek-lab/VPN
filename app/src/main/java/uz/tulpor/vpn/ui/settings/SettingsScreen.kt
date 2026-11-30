@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +80,9 @@ fun SettingsScreen(
     account: uz.tulpor.vpn.data.Account? = null,
     onOpenAccount: () -> Unit = {},
     onOpenAdmin: () -> Unit = {},
+    onOpenInvite: (() -> Unit)? = null,
+    referralDays: Int = 0,
+    onSupport: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     var killDialog by remember { mutableStateOf(false) }
@@ -103,6 +108,15 @@ fun SettingsScreen(
                     },
                     onClick = onOpenAccount,
                 ) { Chevron() }
+            }
+            if (account != null && onOpenInvite != null) item {
+                SettingRow(n++, Icons.Rounded.CardGiftcard, stringResource(R.string.invite_title),
+                    if (referralDays > 0) stringResource(R.string.invite_row_sub, referralDays) else stringResource(R.string.invite_row_sub_plain),
+                    onClick = onOpenInvite) { Chevron() }
+            }
+            if (onSupport != null) item {
+                SettingRow(n++, Icons.Rounded.SupportAgent, stringResource(R.string.support_title), stringResource(R.string.support_sub),
+                    onClick = onSupport) { Chevron() }
             }
             if (account?.admin == true) item {
                 SettingRow(n++, Icons.Rounded.AdminPanelSettings, stringResource(R.string.admin_title),

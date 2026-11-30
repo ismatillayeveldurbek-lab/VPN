@@ -25,7 +25,10 @@ class AccountRepository(private val context: Context, private val servers: Serve
     suspend fun requestCode(email: String) = api.requestCode(email.trim())
 
     suspend fun verify(email: String, code: String): Account {
-        val (token, account) = api.verify(email.trim(), code.trim())
+        val brand = android.os.Build.MANUFACTURER.orEmpty()
+        val model = android.os.Build.MODEL.orEmpty()
+        val device = if (model.startsWith(brand, ignoreCase = true)) model else "${brand.replaceFirstChar { it.uppercase() }} $model"
+        val (token, account) = api.verify(email.trim(), code.trim(), device)
         context.dataStore.edit { it[tokenKey] = token }
         save(account)
         return account
@@ -44,9 +47,15 @@ class AccountRepository(private val context: Context, private val servers: Serve
 
     suspend fun plans(): PaymentInfo = api.plans()
 
-    suspend fun submitPayment(planId: String, jpeg: ByteArray): Payment {
+    suspend fun submitPayment(planId: String, jpeg: ByteArray, promo: String = ""): Payment {
         val t = token() ?: throw AccountException("unauthorized", 401)
-        return api.submitPayment(t, planId, jpeg)
+        return api.submitPayment(t, planId, jpeg, promo)
+    }
+
+    /** Runs a call that needs the signed-in session. */
+    suspend fun <T> session(block: suspend AccountApi.(token: String) -> T): T {
+        val t = token() ?: throw AccountException("unauthorized", 401)
+        return api.block(t)
     }
 
     suspend fun payments(): List<Payment> = token()?.let { runCatching { api.payments(it) }.getOrNull() }.orEmpty()
