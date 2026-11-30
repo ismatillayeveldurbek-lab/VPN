@@ -125,7 +125,13 @@ curl -fsSL https://raw.githubusercontent.com/ismatillayeveldurbek-lab/VPN/featur
 ```bash
 scp root@<server-IP>:/root/tulpor-backups/<fayl-nomi>.tar.gz .
 ```
-Zaxira faylida parollar bor: uni hech kimga bermang. Haftada bir marta olib turing.
+**Zaxira qayerda qoladi:**
+1. **Serverda:** `/root/tulpor-backups/` papkasida (masalan `tulpor-2026-11-30_1405.tar.gz`). Oxirgi 10 tasi saqlanadi, eskilari o'zi o'chadi. Ko'rish: `ls -lh /root/tulpor-backups/`.
+   Server buzilsa yoki Contabo hisobi yopilsa, bu nusxalar ham yo'qoladi, shuning uchun 2-qadam shart.
+2. **Kompyuterda:** `backup` oxirida chiqqan `scp ...` qatorini **serverdan chiqib**, kompyuterdagi cmd oynasida (`C:\Users\LENOVO>` ko'rinib turganda) bajaring. Server parolini so'raydi. Fayl `C:\Users\LENOVO\` papkasiga tushadi.
+3. **Qo'shimcha nusxa:** faylni Google Drive (faqat o'zingizga ochiq papka) yoki fleshkaga ko'chiring.
+
+Zaxira faylida admin paroli va SMTP kaliti bor: uni hech kimga bermang. Haftada bir marta olib turing.
 
 ## 4. Ilova
 - Ilova ochilganda avval email bilan kirish so'raladi, keyin asosiy ekran ochiladi. Serverlar hisobga avtomatik beriladi (qo'lda kiritish yo'q).
